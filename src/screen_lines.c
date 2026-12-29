@@ -1,5 +1,4 @@
-/* Lines on the screen while hidden text is left out. That needs the same rules as paper, but on DOS paper_lines.c is loaded where
- * layout_view.c is, and for every row one would push the other out. So the screen has its own copy, loaded together with layout_view.c. */
+/* Draft Hidden Text uses the paper line rules with screen units and cancellation. */
 #define SCREEN_COPY 1
 #define paper_leaves_out screen_paper_leaves_out
 #define paper_look screen_look

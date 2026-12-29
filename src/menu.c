@@ -18,7 +18,7 @@ static const Item items_0[] = {
     {"Save &As...", COMMAND_SAVE_AS, "Saves the document under a new name", ""},
     {"Save as P&DF...", COMMAND_PDF, "Writes the pages to a PDF file", ""},
     {"", COMMAND_NONE, "", ""},
-    {"&Print...", COMMAND_NONE, "Prints the document", ""},
+    {"&Print...", COMMAND_PRINT, "Prints the document as plain text", ""},
     {"Print Pre&view", COMMAND_PREVIEW, "Shows the pages as they will print", ""},
     {"Printer Set&up...", COMMAND_PRINTER_SETUP, "Selects a printer font description", ""},
     {"", COMMAND_NONE, "", ""},
@@ -44,8 +44,6 @@ static const Item items_1[] = {
     {"&Go To...", COMMAND_GO_TO, "Goes to a place", "Ctrl+G"},
 };
 static const Item items_2[] = {
-    {"&Layout", COMMAND_LAYOUT, "Edits the page with its columns side by side", "Ctrl+L"},
-    {"&Printed Line Breaks", COMMAND_PRINTED_BREAKS, "Breaks lines where the chosen printer will", ""},
     {"&Ruler", COMMAND_RULER, "Shows a fixed-pitch ruler above the text", ""},
     {"Ri&bbon", COMMAND_RIBBON, "Shows the current character format", ""},
     {"&Status Bar", COMMAND_STATUS_BAR, "Shows the document position", ""},
@@ -62,9 +60,7 @@ static const Item items_3[] = {
     {"&Picture...", COMMAND_PICTURE, "Puts a link to a picture here", ""},
     {"", COMMAND_NONE, "", ""},
     {"Inde&x Entry...", COMMAND_INDEX_ENTRY, "Marks words to be listed in the index", ""},
-    {"&Index...", COMMAND_INDEX, "Makes or updates the index from the marked words", ""},
     {"&Heading...", COMMAND_HEADING, "Marks a paragraph for the table of contents", ""},
-    {"Table of &Contents...", COMMAND_CONTENTS, "Makes or updates the list of headings", ""},
 };
 static const Item items_4[] = {
     {"&Character...", COMMAND_CHARACTER, "Font, size, bold, italic, underline", ""},

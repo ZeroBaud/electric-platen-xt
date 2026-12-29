@@ -36,7 +36,6 @@ static const KeyLine right_side[] = {
     {"Ctrl+N, Ctrl+O", "new, open"},
     {"Ctrl+S", "save"},
     {"Ctrl+Q", "exit"},
-    {"Ctrl+L", "Layout or Draft"},
     {"F1", "this list"},
     {NULL, NULL}
 };

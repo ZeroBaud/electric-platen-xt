@@ -1,7 +1,6 @@
 /* Loaded screen commands for the hidden-text choice. Paper's remembered sheets are independent. */
 #include "hidden_view.h"
 #include "hidden_text.h"
-#include "layout_view.h"
 #include "paper_lines.h"
 #include "preferences.h"
 #include "view_settings.h"
@@ -143,7 +142,6 @@ void hidden_preferences(Window *window) {
         window->top_part = 0;
         window->wanted_column = -1;
         window->is_scrolled = 0;
-        if (window->layout) layout_restart(window);
     }
     redraw_all(window);
 }
@@ -192,7 +190,6 @@ void hidden_finish_cancel(Window *window) {
     window->top_part = 0;
     window->is_scrolled = 0;
     window->wanted_column = -1;
-    if (window->layout) layout_restart(window);
     window->message = view_save() ? "Stopped. Hidden Text is on." : preferences_save_failed;
     redraw_all(window);
 }

@@ -3,6 +3,7 @@
 #include "insert_boxes.h"
 #include "list_boxes.h"
 #include "window_parts.h"
+#include "files.h"
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -154,18 +155,6 @@ static void index_entry_command(Window *window, uint32_t from, uint32_t to) {
     window->is_selecting = 1;
 }
 
-/* Insert > Index and Table of Contents. */
-static void list_command(Window *window, int kind) {
-    const Backdrop backdrop = window_backdrop(window);
-    const uint32_t old_length = window->editor->document.length;
-    ListLook look;
-    if (!list_box(&backdrop, window->editor, kind, &look)) return;
-    redraw_all(window);
-    paint_message(window, "Working out the pages..."); /* A long document takes a while. */
-    screen_show();
-    show_insertion(window, make_list(window->editor, &window->cursor, kind, &look), old_length);
-}
-
 void insert_command(Window *window, int command) {
     const Backdrop backdrop = window_backdrop(window);
     uint32_t from, to;
@@ -177,8 +166,6 @@ void insert_command(Window *window, int command) {
     case COMMAND_INSERT_FILE: file_command(window, 0, from, to); break;
     case COMMAND_PICTURE: file_command(window, 1, from, to); break;
     case COMMAND_INDEX_ENTRY: index_entry_command(window, from, to); break;
-    case COMMAND_INDEX: list_command(window, LIST_INDEX); break;
-    case COMMAND_CONTENTS: list_command(window, LIST_CONTENTS); break;
     case COMMAND_HEADING: {
         const uint32_t old_length = window->editor->document.length;
         show_insertion(window, heading_box(&backdrop, window->editor, &window->cursor, from, to), old_length);

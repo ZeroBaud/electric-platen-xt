@@ -1,7 +1,6 @@
 /* Utilities > Word Count. Kept in its own DOS overlay so typing pays only for the command call. */
 #include "word_count.h"
 #include "codepage.h"
-#include "layout_view.h"
 #include "properties.h"
 #include "styles.h"
 #include <string.h>
@@ -24,7 +23,7 @@ typedef struct {
     uint32_t done, total, next_progress; /* Bytes scanned across the document and optional selection. */
     uint32_t paragraph_until; /* A default letter format inherits its whole paragraph's style, even across pieces. */
     unsigned paragraph_format; /* That paragraph's mark decides the inherited letter properties. */
-    uint32_t pages; /* As the status bar counts them: Draft and Layout view have different pages. */
+    uint32_t pages; /* As the Draft status bar counts them. */
     int pages_certain; /* 0 if the counting of pages was stopped. */
     int percent; /* Last displayed percentage, to avoid painting it twice. */
 } Counting;
@@ -228,19 +227,6 @@ static void show_counts(const Counting *counting, int selected) {
 static void count_pages(Window *window, Counting *counting) {
     Pages *const pages = &window->pages;
     int (*const previous_stop)(void) = pages->must_stop;
-    if (window->layout) {
-        Sheets *const sheets = layout_sheets(window);
-        unsigned shown = 0;
-        /* Each call finds the end of one more page. */
-        while (!(counting->pages_certain = sheets_settle(sheets, word_count_stop)) && !count_stopped && !sheets_failed(sheets)) {
-            if (sheets_certain(sheets) < shown + 5) continue;
-            shown = sheets_certain(sheets);
-            draw_progress("Counting the pages: ", shown, "");
-        }
-        counting->pages = counting->pages_certain ? sheets_known(sheets) : sheets_certain(sheets);
-        if (counting->pages_certain) layout_count(window); /* Makes the next edit quick again. */
-        return;
-    }
     pages->must_stop = word_count_stop;
     counting->percent = -1;
     while (!pages->is_settled) {

@@ -74,13 +74,12 @@ typedef struct {
     int ribbon_row, title_row, ruler_row, text_top, status_row;
     int row_count;        /* Of text. */
     int page_width;       /* The widest section's columns. */
+    int section_whole;    /* The columns of the section with the cursor, all side by side: Draft view centers these. */
     int overflow;         /* How far the longest line seen runs into the margin, if lines break as the printer will. */
     int text_left, text_width; /* The part of the screen that shows the page. */
     int first_column;     /* The page's first visible column. */
     KeptSheets kept_pages; /* Where the printed pages start: worked out ahead for Print Preview. */
-    struct LayoutView *layout; /* NULL in Draft view. Then `first_row` is the first visible row of the sheets, */
-    uint32_t first_row;
-    int line_left;        /* and this is how far the cursor's column of text is from their left edge, or 0. */
+    int line_left;        /* How far the cursor's column of text is from the page's left edge. */
 
     /* What the bars show now, so that only what changes is drawn. A negative number is nothing. */
     long shown_letters;
@@ -141,7 +140,7 @@ void search_command(Window *window, int command); /* COMMAND_SEARCH, COMMAND_FIN
 int search_is_ready(const Window *window); /* 1 if there is something to find again. */
 
 /* insert_commands.c */
-void insert_command(Window *window, int command); /* COMMAND_BREAK to COMMAND_CONTENTS. */
+void insert_command(Window *window, int command); /* COMMAND_BREAK to COMMAND_HEADING. */
 
 /* style_commands.c */
 int is_word_byte(int byte);            /* 1 for what makes up words, in a document's code page: letters, digits and _. */
@@ -151,8 +150,6 @@ void styles_command(Window *window, int command); /* Apply, Record or Define Sty
 
 /* page_paint.c */
 void paint_row(Window *window, const Row *row, int screen_row);
-/* Draws a row of a column on a sheet, whose text begins at a column of the screen. `kind` is a row_kind(). */
-void paint_column_row(Window *window, const Row *row, int kind, int screen_row, int left, int overflow);
 void add_digits(char *text, unsigned number);
 
 /* ruler_tabs.c */

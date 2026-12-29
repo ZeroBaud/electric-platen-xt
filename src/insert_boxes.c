@@ -172,7 +172,7 @@ int page_numbers_box(const Backdrop *backdrop, Editor *editor, uint32_t cursor, 
             else number_write(draft->fields[field].value, value);
         }
     }
-    if (box_form(backdrop, "Page Numbers", draft->fields, 6, "The numbers show in Layout view.", &extras)) result = draft->result;
+    if (box_form(backdrop, "Page Numbers", draft->fields, 6, "The numbers show in Print Preview.", &extras)) result = draft->result;
     memory_free(draft); return result;
 }
 

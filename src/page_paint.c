@@ -1,5 +1,4 @@
-/* Draws rows of the page: text, frames, shading, breaks and pictures. In Draft view a row is as wide as the page, in Layout
-   view it is one column on a sheet. */
+/* Draws rows of the page: text, frames, shading, breaks and pictures. A row is as wide as the page. */
 #include "window_parts.h"
 #include "view_settings.h"
 #include "paper_lines.h"
@@ -20,7 +19,6 @@ typedef struct {
     int left, width;       /* The columns of the screen for the text, */
     int first;             /* and which column of the text is the first of them. */
     int page_width;        /* How wide rules are. */
-    int is_column;         /* 1 in Layout view. */
 } Painter;
 
 /* ---- Drawing at the page's columns ---- */
@@ -74,7 +72,7 @@ static void put_bytes(const Painter *painter, int column, const uint8_t *bytes, 
 /* Draws the side of a frame. It may stand one column outside the page's text. */
 static void put_stroke(const Painter *painter, int column, uint32_t letter, Colors colors) {
     column -= painter->first;
-    if (column >= -1 && column < painter->width && (!painter->is_column || painter->left + column > 0))
+    if (column >= -1 && column < painter->width)
         screen_letter(painter->screen_row, painter->left + column, letter, colors);
 }
 
@@ -263,7 +261,6 @@ static void paint_break(const Painter *painter) {
         strcat(label, columns == 1 ? " column" : " columns");
     }
     strcat(label, " ");
-    if (painter->is_column && (int)strlen(label) + 2 > painter->page_width && strchr(label, ':')) strcpy(strchr(label, ':'), " ");
     paint_rule(painter, 0x2550, label, 1, colors);
 }
 
@@ -480,7 +477,10 @@ static void paint_margins(const Window *window, const Row *row, int screen_row, 
 
 /* Draws the parts of a row that belong to its text. */
 static void paint_parts(const Painter *painter, const ParagraphShape *shape, int kind) {
-    if (kind == ROW_NOTES_RULE) { paint_rule(painter, 0x2500, " Footnotes ", 1, color_for(COLOR_RULE)); return; }
+    if (kind == ROW_NOTES_RULE) {
+        paint_rule(painter, 0x2500, " Footnotes ", 1, color_for(COLOR_RULE));
+        return;
+    }
     if (kind == ROW_TEXT && painter->row->line.break_kind) { paint_break(painter); return; }
     if (kind == ROW_PICTURE) paint_picture(painter);
     else if (kind != ROW_BORDER_ABOVE && kind != ROW_BORDER_BELOW) paint_text(painter, kind);
@@ -521,24 +521,3 @@ void paint_row(Window *window, const Row *row, int screen_row) {
     paint_parts(&painter, &shape, kind);
 }
 
-void paint_column_row(Window *window, const Row *row, int kind, int screen_row, int left, int overflow) {
-    const int window_end = window->width - 1; /* The scroll bar's column. */
-    ParagraphShape shape;
-    Painter painter;
-    int right = left + row->line.page_width + 1 + overflow;
-    memset(&painter, 0, sizeof painter);
-    painter.window = window;
-    painter.row = row;
-    painter.screen_row = screen_row;
-    painter.page_width = row->line.page_width;
-    painter.is_column = 1;
-    if (right > window_end) right = window_end;
-    painter.first = left < 1 ? 1 - left : 0;
-    painter.left = left + painter.first;
-    painter.width = right - painter.left;
-    if (painter.width <= 0) return;
-    window->breaker.page = row->page;
-    shape = *paragraph_shape(&window->breaker, row->line.format);
-    if (painter.left > 1) screen_fill(screen_row, painter.left - 1, 1, ' ', color_for(COLOR_PAGE)); /* For the side of a frame. */
-    paint_parts(&painter, &shape, kind);
-}

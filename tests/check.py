@@ -14,8 +14,8 @@ import tempfile
 import time
 
 CORE = 'scan utf8 memory store formats properties paragraph_extras sections codepage document word_open text_open word_save styles style_lookup style_sheet style_files settings view_settings view_file colors color_math color_file folder_linux edit hidden_text search insert picture_file entries'.split()
-WINDOW = 'mouse dialog drop_list file_commands lines sheets layout_view pages lists menu box form_fields printer font_lists format_box paragraph_boxes section_boxes ruler_tabs insert_boxes list_boxes insert_commands style_commands style_boxes style_forms color_box preferences start_screen key_help bars page_paint window window_mouse search_commands go_to go_to_pages preview text_preview graphic_preview graphic_linux preview_options pdf_command hidden_view word_count'.split()
-PRINT = 'paper_lines screen_lines print_pages page_list print_strokes picture_image letter_shapes page_image pdf_file'.split()
+WINDOW = 'mouse dialog drop_list file_commands lines sheets pages menu box form_fields printer font_lists format_box paragraph_boxes section_boxes ruler_tabs insert_boxes list_boxes insert_commands style_commands style_boxes style_forms color_box preferences start_screen key_help bars page_paint window window_mouse search_commands go_to go_to_pages preview text_preview pdf_command print_command serial_box hidden_view word_count progress pc_speed'.split()
+PRINT = 'paper_lines screen_lines print_pages page_list print_strokes picture_image pdf_file output_file text_pages'.split()
 FLAGS = '-std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -fno-pie -no-pie'.split()
 
 
@@ -162,18 +162,83 @@ def pdf(work, number, path, must_open):
         raise RuntimeError('PDF of %s: %d pages instead of %d' % (path, pages, printed))
 
 
+def plain_text(work, number, path, must_open):
+    """Write a document as text for a printer; compare each page with the list of what prints there, put together here once more."""
+    output = work / ('plain%d.PRN' % number)
+    def write(first=0, last=0, place=-1, letters=1, steps=-1):
+        output.unlink(missing_ok=True)
+        done = run([work / 'text_check', path, output, *map(str, (first, last, place, letters, steps))], allowed=(0,) if must_open else (0, 1))
+        return done.returncode, done.stdout.split(), output.read_bytes() if output.exists() else None
+
+    code, result, data = write()
+    if code:
+        return
+    pages, looks = [], {}
+    for line in run([work / 'print_check', path, 'tty.epf']).stdout.decode().split('\n'):
+        words = line.split(' ')
+        if len(words) == 4 and words[1] == 'paper':
+            pages.append([[' '] * (int(words[2]) // 144) for _ in range(int(words[3]) // 240)])
+        elif len(words) > 4 and words[1] == 'run':
+            row, column = int(words[2]) // 240, (int(words[3]) + 72) // 144
+            for letter in line[line.index('[') + 1:-1]:
+                if row < len(pages[-1]) and 0 <= column < len(pages[-1][row]):
+                    is_space, there = letter in ' \xa0', (len(pages) - 1, row, column)
+                    if not is_space or (words[6][3] != '0' and pages[-1][row][column] == ' '):
+                        looks[there] = (words[6][0] != '0' and not is_space, words[6][3] != '0' or words[6][1] != '0')
+                if letter not in ' \xa0' and row < len(pages[-1]) and 0 <= column < len(pages[-1][row]):
+                    pages[-1][row][column] = letter
+                column += 1
+    written = data.split(b'\f')
+    if result[0] != b'0' or written.pop() or len(written) != len(pages):
+        raise RuntimeError('text of %s: result %s, %d pages instead of %d' % (path, result, len(written), len(pages)))
+    for page, (text, expected) in enumerate(zip(written, pages)):
+        lines = [''.join(row).rstrip(' ') for row in expected]
+        while lines and not lines[-1]:
+            lines.pop()
+        got = text.decode('cp437').split('\r\n')
+        if len(lines) == len(expected) and got[-1].endswith('\r'):
+            got[-1:] = [got[-1][:-1], '']  # The paper's last line doesn't begin another sheet.
+        if got.pop() or len(got) != len(lines):
+            raise RuntimeError('text of %s, page %d: %d lines instead of %d' % (path, page + 1, len(got), len(lines)))
+        for ours, theirs in zip(got, lines):
+            if len(ours) != len(theirs) or any(a != b and b.encode('cp437', 'ignore') for a, b in zip(ours, theirs)):
+                raise RuntimeError('text of %s, page %d: %r instead of %r' % (path, page + 1, ours, theirs))
+    for page, text in enumerate(write(letters=2)[2].split(b'\f')[:-1]):
+        row = column = 0
+        for struck in re.finditer(rb'(\r\n?)|([^\r\n])((?:\x08[^\r\n])*)', text):
+            if struck[1]:
+                row, column = row + 1, 0
+                continue
+            letter, again = struck[2], struck[3][1::2]
+            is_bold, is_underlined = looks.get((page, row, column), (False, False))
+            if pages[page][row][column] == ' ':
+                fine = (letter, again) == (b'_' if is_underlined else b' ', b'')
+            else:
+                fine = again == (letter if is_bold else b'') + (b'_' if is_underlined else b'')
+            if not fine:
+                raise RuntimeError('text of %s, page %d, row %d, column %d: looks %r %r' % (path, page + 1, row, column, letter, again))
+            column += 1
+    plain = write(letters=0)[2]
+    if len(plain) != len(data) or any(byte > 126 or byte < 32 and byte not in b'\r\n\f' for byte in plain):
+        raise RuntimeError('text of %s: not plain ASCII' % path)
+    middle = len(pages) // 2 + 1
+    if write(middle, middle)[2] != written[middle - 1] + b'\f' or write(middle)[2] != b'\f'.join(written[middle - 1:]) + b'\f':
+        raise RuntimeError('text of %s: other pages than were asked for' % path)
+    if write(place=0)[2] != written[0] + b'\f':
+        raise RuntimeError('text of %s: another page than the one with the cursor' % path)
+    for case, wanted in ((write(len(pages) + 1), b'2'), (write(steps=5), b'1')):
+        if case[1][0] != wanted or case[2] is not None:
+            raise RuntimeError('text of %s: %s instead of %s, or a file was left' % (path, case[1], wanted))
+    if list(work.glob('plain%d.EP*' % number)):
+        raise RuntimeError('text of %s: an unfinished file was left' % path)
+
+
 def look_sum(work, number, kind, path, expected, renew):
     """Compare how a document or the colors look with the sum in tests/looks.txt, made when it was last found right."""
     allowed = (0,) if (kind, path) in expected else (0, 1, 2)  # Some samples have .DOC names but aren't Word files.
-    if kind == 'drawn':
-        output = work / ('drawn%d' % number)
-        result = run([work / 'page_picture', path, 'pdf.epf', '628', output], allowed=allowed)
-        data = output.read_bytes() if result.returncode == 0 else b''
-        output.unlink(missing_ok=True)
-    else:
-        command = {'lines': ['breaks_check', path], 'pages': ['print_check', path, 'pdf.epf'], 'colors': ['colors_check', work / 'colors-home']}[kind]
-        result = run([work / command[0], *command[1:]], allowed=allowed)
-        data = result.stdout
+    command = {'lines': ['breaks_check', path], 'pages': ['print_check', path, 'pdf.epf'], 'colors': ['colors_check', work / 'colors-home']}[kind]
+    result = run([work / command[0], *command[1:]], allowed=allowed)
+    data = result.stdout
     if result.returncode:
         return None
     digest = hashlib.sha256(data).hexdigest()
@@ -182,23 +247,9 @@ def look_sum(work, number, kind, path, expected, renew):
     return (kind, path), digest
 
 
-def damaged_fonts(work, number):
-    """Draw with damaged fonts: letters may be missing, but nothing may crash."""
-    randomizer = random.Random(number)
-    folder = work / ('fonts%d' % number)
-    folder.mkdir()
-    for font in Path('fonts').glob('*.ttf'):
-        data = bytearray(font.read_bytes())
-        for _ in range(randomizer.choice((3, 30, 3000))):
-            data[randomizer.randrange(len(data))] = randomizer.randrange(256)
-        (folder / font.name).write_bytes(data[:randomizer.randrange(len(data))] if randomizer.randrange(4) == 0 else data)
-    run([work / 'page_picture', 'demos/LETTER.DOC', 'pdf.epf', '628', '/dev/null', folder], allowed=(0, 1, 2))
-    shutil.rmtree(folder)
-
-
 def measure(work):
     """Exercise the host memory and I/O measurement with sanitizer checks."""
-    run([work / 'measure', 'demos/REPORT.DOC', work / 'measured.DOC', '8'])
+    run([work / 'measure', 'tests/samples/old-demos/REPORT.DOC', work / 'measured.DOC', '8'])
 
 
 def window_check(work, path, seed, *keys):
@@ -212,7 +263,7 @@ def main():
     parser.add_argument('--new-sums', action='store_true')
     options = parser.parse_args()
     started = time.monotonic()
-    files = sorted(str(path) for root in ('demos', 'var/samples')
+    files = sorted(str(path) for root in ('demos', 'tests/samples/old-demos', 'var/samples')
                                       for path in Path(root).rglob('*') if path.is_file() and path.suffix.lower() == '.doc')
     if not files:
         print('No sample files found.')
@@ -260,22 +311,31 @@ def main():
                           core + [objects['src', part] for part in ('lines', 'paper_lines', 'screen_lines', 'pages', 'printer')])))
             tasks.append((link_program, (compiler, 'tests/sheets_check.c', work / 'sheets_check',
                           core + [objects['src', part] for part in ('lines', 'paper_lines', 'screen_lines', 'sheets', 'printer')])))
+            tasks.append((link_program, (compiler, 'tests/notes_check.c', work / 'notes_check',
+                          core + [objects['src', part] for part in ('lines', 'paper_lines', 'screen_lines', 'sheets', 'printer')])))
             tasks.append((link_program, (compiler, 'tests/edit_check.c', work / 'edit_check',
-                          core + [objects['src', part] for part in ('lines', 'paper_lines', 'screen_lines', 'sheets', 'lists', 'printer')])))
+                          core + [objects['src', part] for part in ('lines', 'paper_lines', 'screen_lines', 'sheets', 'printer')])))
             tasks.append((link_program, (compiler, 'tests/window_check.c', work / 'window_check',
                           core + [objects['src', part] for part in WINDOW + PRINT])))
             tasks.append((link_program, (compiler, 'tests/preferences_check.c', work / 'preferences_check',
                           core + [objects['src', part] for part in ('color_box', 'preferences', 'dialog', 'mouse', 'start_screen')])) )
             printing = core + [objects['src', part] for part in ['lines', 'sheets', 'printer'] + PRINT]
-            for name in ('print_check', 'pdf_check', 'page_picture'):
+            for name in ('print_check', 'pdf_check', 'text_check'):
                 tasks.append((link_program, (compiler, 'tests/%s.c' % name, work / name, printing)))
             tasks.append((link_program, (compiler, 'tests/colors_check.c', work / 'colors_check',
                           [objects['src', part] for part in ('color_math', 'colors', 'memory', 'color_file', 'settings', 'view_file', 'view_settings')])))
+            tasks.append((link_program, (compiler, 'tests/progress_check.c', work / 'progress_check', ['src/progress.c'])))
+            # Only DOS uses the ready-made descriptions, and they are made here.
+            tasks.append((link_program, (compiler, 'tests/ready_check.c', work / 'ready_check',
+                          [objects['src', part] for part in ('memory', 'codepage', 'folder_linux')])))
             _, failed = pool_run(pool, tasks)
             if failed:
                 return 1
-            tasks = [(expect_same, (work / 'breaks_check', [])), (expect_same, (work / 'hidden_check', [work]))]
-            looks = [(kind, path) for path in files for kind in ('lines', 'pages', 'drawn')] + [('colors', 'all schemes')]
+            tasks = [(expect_same, (work / 'progress_check', [])), (expect_same, (work / 'breaks_check', [])), (expect_same, (work / 'hidden_check', [work])), ]
+            for path in ('demos/TERMPAPR.DOC', 'demos/HANDBOOK.DOC', 'tests/samples/old-demos/REPORT.DOC',
+                         'tests/samples/old-demos/SHOPBOOK.DOC', '--rules'):
+                tasks.append((expect_same, (work / 'notes_check', [path])))
+            looks = [(kind, path) for path in files for kind in ('lines', 'pages')] + [('colors', 'all schemes')]
             tasks += [(look_sum, (work, number, kind, path, expected_looks, options.new_sums)) for number, (kind, path) in enumerate(looks)]
             randomizer = random.Random(550384)
             for number in range(300):
@@ -292,22 +352,24 @@ def main():
                     tasks.append((pdf, (work, number, path, False)))
             tasks += [(text_file, (work, number, data, saved)) for number, (data, saved) in enumerate(text_cases())]
             tasks.append((measure, (work,)))
+            (work / 'ready').mkdir()
+            tasks.append((expect_same, (work / 'ready_check', [shutil.copy('printers/pdf.epf', work / 'ready')])))
             tasks += [(pdf, (work, 1000 + number, path, path in expected)) for number, path in enumerate(files)]
-            tasks += [(damaged_fonts, (work, number)) for number in range(12)]
+            tasks += [(plain_text, (work, number, path, path in expected)) for number, path in enumerate(files)]
             tasks += [(saved_sum, (work, number, path, expected, options.new_sums)) for number, path in enumerate(files)]
-            pairs = [('demos/HANDBOOK.DOC', 'demos/NEWSLET.DOC', '8'),
+            pairs = [('tests/samples/old-demos/HANDBOOK.DOC', 'tests/samples/old-demos/NEWSLET.DOC', '8'),
                      ('var/samples/word55/NEWS.DOC', 'var/samples/word55/OCTOBER.DOC', '32'),
-                     ('demos/REPORT.DOC', 'var/samples/CLAUDE.DOC', '4'),
+                     ('tests/samples/old-demos/REPORT.DOC', 'var/samples/CLAUDE.DOC', '4'),
                      ('var/samples/ANNOT.DOC', 'var/samples/word55/CHARTEST.DOC', '6'),
                      ('var/samples/BOOK.DOC', 'var/samples/SECT5.DOC', '8'),
                      ('var/samples/CLAUDE4.DOC', 'var/samples/word55/WINNERS.DOC', '5')]
             # Keep substantial edit coverage even without the optional private samples.
-            pairs.append(('demos/REPORT.DOC', 'demos/NEWSLET.DOC', '4'))
+            pairs.append(('tests/samples/old-demos/REPORT.DOC', 'tests/samples/old-demos/NEWSLET.DOC', '4'))
             for first, second, pages in pairs:
                 if Path(first).exists() and Path(second).exists():
                     for seed in ('1', '2', '3'):
                         tasks.append((expect_same, (work / 'edit_check', [first, second, seed, pages])))
-            for path in ('demos/HANDBOOK.DOC', 'demos/REPORT.DOC', 'demos/NEWSLET.DOC',
+            for path in ('tests/samples/old-demos/HANDBOOK.DOC', 'tests/samples/old-demos/REPORT.DOC', 'tests/samples/old-demos/NEWSLET.DOC',
                          'var/samples/word55/NEWS.DOC', 'var/samples/word55/OCTOBER.DOC',
                          'var/samples/BOOK.DOC', 'var/samples/SECT5.DOC'):
                 if Path(path).exists():
@@ -318,30 +380,29 @@ def main():
                         tasks.append((expect_same, (work / 'sheets_check', [path, seed, '300', 'pdf.epf'])))
                         for printer in ('pdf.epf', '-'):
                             tasks.append((expect_same, (work / 'sheets_check', [path, seed, '150', printer, 'kept'])))
-            tasks.append((window_check, (work, 'demos/NEWSLET.DOC', 'preview')))
-            tasks.append((window_check, (work, 'demos/NEWSLET.DOC', 'goto')))
-            tasks.append((window_check, (work, 'demos/LETTER.DOC', 'word-count')))
-            tasks.append((window_check, (work, 'demos/NEWSLET.DOC', 'hidden-keys')))
-            tasks.append((window_check, (work, 'demos/NEWSLET.DOC', 'hidden-layout-keys')))
-            tasks.append((window_check, (work, 'demos/NEWSLET.DOC', 'all-hidden-keys')))
-            tasks.append((window_check, (work, 'demos/NEWSLET.DOC', 'all-hidden-layout-keys')))
-            tasks.append((window_check, (work, 'demos/NEWSLET.DOC', 'hidden-cancel')))
-            tasks.append((window_check, (work, 'demos/NEWSLET.DOC', 'hidden-layout-cancel')))
+            tasks.append((window_check, (work, 'tests/samples/old-demos/NEWSLET.DOC', 'preview')))
+            tasks.append((window_check, (work, 'tests/samples/old-demos/NEWSLET.DOC', 'goto')))
+            tasks.append((window_check, (work, 'tests/samples/old-demos/LETTER.DOC', 'word-count')))
+            tasks.append((window_check, (work, 'tests/samples/old-demos/NEWSLET.DOC', 'hidden-keys')))
+            tasks.append((window_check, (work, 'tests/samples/old-demos/NEWSLET.DOC', 'all-hidden-keys')))
+            tasks.append((window_check, (work, 'tests/samples/old-demos/NEWSLET.DOC', 'hidden-cancel')))
+            for path in ('demos/INVOICE.DOC', 'demos/TERMPAPR.DOC'):
+                tasks.append((window_check, (work, path, 'print')))
             for seed in ('4', '5', '6'):
-                tasks.append((window_check, (work, 'demos/NEWSLET.DOC', seed, '1500', 'hidden')))
+                tasks.append((window_check, (work, 'tests/samples/old-demos/NEWSLET.DOC', seed, '1500', 'hidden')))
             # The long document has page numbers of one to three digits.
             for seed in ('1', '2', '3'):
-                tasks.append((expect_same, (work / 'pages_check', ['demos/SHOPBOOK.DOC', seed, '300'])))
-                tasks.append((window_check, (work, 'demos/SHOPBOOK.DOC', seed, '700')))
+                tasks.append((expect_same, (work / 'pages_check', ['tests/samples/old-demos/SHOPBOOK.DOC', seed, '300'])))
+                tasks.append((window_check, (work, 'tests/samples/old-demos/SHOPBOOK.DOC', seed, '700')))
             tasks.append((expect_same, (work / 'style_key_check', [])))
             tasks.append((expect_same, (work / 'preferences_check', [work / 'preferences-home'])))
-            second = 'var/samples/word55/NEWS.DOC' if Path('var/samples/word55/NEWS.DOC').exists() else 'demos/NEWSLET.DOC'
+            second = 'var/samples/word55/NEWS.DOC' if Path('var/samples/word55/NEWS.DOC').exists() else 'tests/samples/old-demos/NEWSLET.DOC'
             for room in (0, 5, 20, 40, 60):
-                tasks.append((expect_same, (work / 'edit_check', ['demos/REPORT.DOC', second, str(room), '6', 'full'], room)))
-            for number, path in enumerate(('demos/REPORT.DOC', 'var/samples/word55/NEWS.DOC', 'var/samples/BOOK.DOC')):
+                tasks.append((expect_same, (work / 'edit_check', ['tests/samples/old-demos/REPORT.DOC', second, str(room), '6', 'full'], room)))
+            for number, path in enumerate(('tests/samples/old-demos/REPORT.DOC', 'var/samples/word55/NEWS.DOC', 'var/samples/BOOK.DOC')):
                 if Path(path).exists():
                     tasks.append((backup, (work, number, path)))
-            for path in ('demos/HANDBOOK.DOC', 'demos/NEWSLET.DOC', 'var/samples/word55/NEWS.DOC',
+            for path in ('tests/samples/old-demos/HANDBOOK.DOC', 'tests/samples/old-demos/NEWSLET.DOC', 'var/samples/word55/NEWS.DOC',
                          'var/samples/word55/OCTOBER.DOC', 'var/samples/CLAUDE.DOC',
                          'var/samples/word55/PRINTERS.DOC', 'README.md'):
                 if Path(path).exists():

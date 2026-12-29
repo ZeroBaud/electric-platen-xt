@@ -1,6 +1,7 @@
-# Electric Platen design
+# Electric-Platen-XT design
 
-How Electric Platen works inside, the choices behind it, and what is planned. It describes version 0.6.4.
+How Electric-Platen-XT works inside, the choices behind it, and what is planned. It was split off from
+[Electric Platen](https://github.com/ZeroBaud/electric-platen) after version 0.6.4, on 2026-12-29, and needn't stay in sync with it.
 To build it, see the [README](../README.md); to use it, the [manual](manual.md).
 
 - [Aims](#aims)
@@ -19,10 +20,10 @@ To build it, see the [README](../README.md); to use it, the [manual](manual.md).
 - A word processor that feels like those of the 1980s, Word 5.5 for DOS in particular: menus, the keyboard first, and a
   screen that knows about pages.
 - It reads and writes Word for DOS documents without losing anything. What it can't keep, it says.
-- It fits an ordinary DOS PC with 384 KB of memory, and is about as fast there as Word 5.5.
+- Writing, editing, saving and printing fit a DOS PC with an 8088 and 384 KB of memory, about as fast there as in Word 5.5.
+  What causes a substantial delay there is [left out](#what-was-left-out).
 - It will print properly on whatever printer it is given, as word processors of that time had to: daisywheels, dot-matrix
-  printers, lasers and today's printers.
-- The same program runs on MS-DOS, Linux and, later, Windows.
+  printers and lasers.
 
 Only the style of Word 5.5 is copied: no Microsoft code, names, text or artwork.
 
@@ -32,14 +33,12 @@ Not aims: Word for Windows `.doc` files, and a graphical interface that needs a 
 
 | System | How |
 |---|---|
-| MS-DOS | An 8088 or newer, 384 KB of memory. Real pages in Print Preview need a 386 and VGA. A 16-bit program without a memory extender, built with Open Watcom |
-| Linux | A terminal of at least 80 columns by 25 rows, through ncurses |
-| Windows | Not built yet |
+| MS-DOS | An 8088 or newer, 384 KB of memory. A 16-bit program without a memory extender, built with Open Watcom |
+| Linux | Only for the checks and for trying things out. A terminal of at least 80 columns by 25 rows, through ncurses |
 
-- Only the files `screen_*.c`, `folder_*.c` and `graphic_*.c`, and `dos16.c`, are made for one system. `scan.h` and
+- Only the files `screen_*.c`, `folder_*.c` and `port_*.c`, and `dos16.c`, are made for one system. `scan.h` and
   `small_math.h` have assembly language for DOS and the same in C for the others.
 - The smallest screen is 80 by 25, the standard DOS screen. Phones are not a target.
-- Each system shows the best it can. Nothing is held back because a lesser screen lacks it; that screen gets a stand-in.
 - The DOS program has run only in the DOSBox-X emulator so far, not on a real PC.
 
 ## The C version
@@ -55,16 +54,34 @@ Word 5.5 managed with 640 KB because it never loaded the document. This version 
 - All memory is asked for through `memory.h`, so that it can be counted.
 - There is no floating point, because many PCs of the time had no maths chip.
 
-Some features keep much in memory, such as pages worked out ahead, and later several open documents or spelling. For them:
+Some features keep much in memory, such as pages worked out ahead. For them:
 
-1. **Look at the free memory when the feature is used,** not at how much the PC has. DOS and drivers take a different share on each PC.
+1. **If memory runs out, the feature stops cleanly.**
 2. **Go slower or smaller before refusing.** Refuse only what can't work.
 3. **Never limit opening, editing or saving.** A document is as safe on a PC with 384 KB as on any other.
-4. **Always say why** something isn't possible, such as "Not enough memory to open another document". No menu item disappears without a word.
+4. **Always say why** something isn't possible, such as "Not enough memory to open another document".
 5. **Memory beyond 640 KB is an optional speed-up, never a requirement.** Without it everything works the same. This isn't built yet. The plan: the program finds it by itself, asks the
    PC's own driver for it (upper memory, XMS or EMS), and keeps there what it would otherwise read from the disk again. There will be no DOS extender.
 
 These rules don't help with code that always stays in memory, or with the 64 KB for fixed data: both are the same on every PC. So a command's code is loaded only when it is needed.
+
+### What was left out
+
+What causes a substantial delay on an XT isn't in this version. Timed on an emulated XT on 2026-12-29:
+
+| Left out | Why |
+|---|---|
+| Layout view, and lines on the screen that break as printed | Every change lays out whole pages |
+| Drawn pages in Print Preview | They need a 386 and a VGA; the pages show as text |
+| Making an index or a table of contents | 2 minutes for 24 pages, 16 to 20 for 158. Marking entries stays |
+
+- Save as PDF takes about 23 seconds a page and stays, with a warning that says how long it will take (a 286 needs 3 seconds a page, and warns if that
+  makes a minute or more). `screen_find_speed()` finds out for that how fast the PC is. Nothing else depends on it: every PC has the same features.
+- Word Count (3 minutes for 158 pages) and long searches (half a minute) stay. Opening, saving and printing stay, however long they take.
+- **The document keeps everything.** Columns, frames, footnotes, finished lists and all else are kept, saved and printed.
+- **Long work through the pages of a document shows a box (`progress.c`):** the page, a bar, the time left going by the pages already done, and a mark that
+  turns each second, so that nobody takes a slow PC for a hung one. It appears after a second, and Esc stops the work within a line or so. Save as PDF and
+  printing use it.
 
 ### The document stays on disk
 
@@ -89,13 +106,18 @@ A file can have about 8 MB, which is Word's own limit, and 65,535 different form
 
 ### Lines and pages
 
+- **Footnotes** stand at the foot of the column that has their number, under a line two inches wide, in Print Preview and on paper. The row with a number and the
+  first row of its note stay together. A long note goes on in the next column or sheet, before that one's own notes, under a line as wide as the
+  column. With notes at the end of the section they flow after its last line. No list of notes is kept: `sheets.c` walks the links, and where a note goes on
+  is part of where a sheet starts. Draft shows the notes at the end of the text, so its page numbers can differ.
+  A number in a frame, header or footer puts its note in the column where the text flows at that point.
 - Lines (`lines.c`) are worked out when they are needed and not kept, except those on the screen. In a very long paragraph they are
   counted from a place shortly before, so they may break a little differently after a jump.
 - A line's page depends on all lines before it. `pages.c` keeps the count at no more than 512 points (4 KB), which lie further apart
   the longer the document is.
 - Pages are counted while no key is pressed. After an edit the count goes on from there, and ends where it agrees with
   an old point. Far beyond the count, the page shows as ? until the count gets there.
-- `sheets.c` lays out the sheets of paper for Layout view. Only the last few are kept, and of all others where they start.
+- `sheets.c` lays out the sheets of paper for Print Preview, PDF and printing. Only the last few are kept, and of all others where they start.
 - While no key comes, `sheets_work_ahead()` works out the printed pages too, so that Print Preview opens at once, also at the last page.
   Only where they start is kept, in the scratch file (`KeptSheets`). Edits are noted and followed together later. A key ends it at any
   time, and with little memory it isn't done at all.
@@ -120,16 +142,18 @@ together with some of the first.
 | `word_open` `word_save` `text_open` `codepage` | Reading and writing files |
 | `style_*` `styles` | Style sheets |
 | `lines` `pages` `sheets` `scan` | Lines and pages |
-| `window` `layout_view` `page_paint` `bars` `ruler_tabs` `window_mouse` | The main window |
+| `window` `page_paint` `bars` `ruler_tabs` `window_mouse` | The main window |
 | `menu` `dialog` `box` `drop_list` `file_box` `form_fields` `mouse` | What menus and boxes share |
 | `*_boxes` `*_commands` `format_box` `list_boxes` `preferences` | The commands and their boxes |
-| `insert` `entries` `lists` `search` | What Insert and Search do |
+| `insert` `entries` `search` | What Insert and Search do |
 | `settings` `view_*` `color*` | Choices kept in `ep.ini`, and colors |
 | `printer` `paper_lines` `print_pages` `print_strokes` `page_list` | The pages as they print |
-| `hidden_text` `hidden_view` `screen_lines` | The screen without hidden text; `screen_lines` is a second copy of `paper_lines`, so DOS can load it together with `layout_view` |
+| `hidden_text` `hidden_view` `screen_lines` | The screen without hidden text; `screen_lines` is a second copy of `paper_lines`, so that DOS can load it apart from the pages for paper |
 | `go_to` `go_to_pages` `word_count` | Go To and Word Count |
-| `*_preview` `page_image` `letter_shapes` `picture_*` `pdf_*` | Print Preview and PDF |
-| `screen_*` `folder_*` `graphic_*` `dos16` | Talking to the system |
+| `preview` `text_preview` `picture_*` `pdf_*` | Print Preview and PDF |
+| `print_command` `text_pages` `output_file` | The Print box and plain text for a printer |
+| `port_dos` `port_none` `serial_box` | Printer ports |
+| `screen_*` `folder_*` `files` `dos16` `pc_speed` | Talking to the system |
 
 Each file begins with a comment that says more.
 
@@ -138,12 +162,10 @@ Each file begins with a comment that says more.
 - **The look** is Word 5.5's: menu bar, ribbon, ruler, the document in a window with scroll bars, a status bar and a line of help.
   All but the document can be hidden. Commands that aren't built yet are grey in the menus.
 - **Everything can be done with the keyboard.** The mouse is an addition, and can be switched off to leave it to the terminal.
-- **Two views.** Draft shows one long column at the section's width. Layout shows sheets of paper with columns side by side, frames,
-  headers, footers and page numbers in their places. The choice is remembered.
-- **Cells.** In both views a letter takes one cell, a tenth of an inch wide and a sixth high. A larger letter doesn't show larger there, but
-  the ribbon says its size. Layout keeps the printed page's width in any window.
-- **Printed Line Breaks** breaks lines where the chosen printer will, by its letter widths. Such lines may run into the margin. Columns, lines
-  beside frames, pictures and paragraphs whose looks come from a style keep the screen's breaks.
+- **One view.** Draft shows one long column at the section's width. Columns, frames, headers and footers show in their places in Print Preview.
+- **Cells.** A letter takes one cell, a tenth of an inch wide and a sixth high. A larger letter doesn't show larger there, but
+  the ribbon says its size.
+- **The page stands in the middle.** The section that the cursor is in is centered.
 - **Formatting** shows as colors and as bold, underline and italic where the screen has them. The file is never changed to suit the screen.
 - **Colors.** There are 23 schemes, and every part of the screen can be changed. A VGA loads the sixteen exact colors of
   the scheme; a terminal shows the nearest of its 256. Colors on DOS go through the BIOS, because not every screen notices those written to the card
@@ -184,62 +206,65 @@ What is known about each part of the file is in [COVERAGE.md](reference/word-doc
 
 ### Headers, frames and lists
 
-- A header or footer is a paragraph in the text, marked with the pages it belongs to. Draft shows it where it stands, Layout on each page.
-- A positioned paragraph is a frame that text runs around in Layout. Neighbours with the same position share one frame.
-- Index and table of contents use Word's own hidden marks (`.i.` and `.c.`) and boundaries, so either program can renew the other's lists.
-  A list can move the pages it names, so it is made again until the numbers stay the same, at most five times.
-- A picture is Word's link to a file, not a copy. The views show a box with its name; Print Preview and PDF show the picture if
+- A header or footer is a paragraph in the text, marked with the pages it belongs to. Draft shows it where it stands, Print Preview on each page.
+- A positioned paragraph is a frame that text runs around. Neighbours with the same position share one frame.
+- Index and table of contents use Word's own hidden marks (`.i.` and `.c.`) and boundaries, so Word or
+  Electric Platen can make the lists. This version only makes the marks.
+- A picture is Word's link to a file, not a copy. The screen shows a box with its name; a PDF shows the picture if
   it is PCX or one of Word's screen captures (`.SCR`).
 
 ## Printing
 
-Printing on paper isn't built yet. Print Preview and Save as PDF are, and printers will use the same pages.
+EP can send plain text to a parallel port on DOS, and write it to a file everywhere. Print Preview and Save as PDF use the same pages.
 
 ### The engine
 
 `print_pages.c` puts the document on pages: letters, lines, shading and pictures, each with its place in twips (1,440 to an inch).
 It knows nothing of screens or printers. Whatever shows or writes the page only takes these parts.
 
-- Hidden text is left out, and lines break by the printer's letter widths. So the count of pages can differ from that on the screen, unless
-  Printed Line Breaks is on. Columns and lines beside frames can differ even then.
+- Hidden text is left out, and lines break by the printer's letter widths. So the count of pages can differ from that on the screen.
 - Lines are a sixth of an inch high. Automatic spacing adds whole lines above taller letters. Other spacings are kept, so large letters can
   touch the line above.
 - Small capitals are four fifths of the size. That is our own choice.
 
 ### Print Preview
 
-- Letters are drawn from small versions of the Liberation fonts in [`fonts/`](../fonts/README.md), which are as wide as Courier, Helvetica and Times. A printer with
-  one kind of letter shows only that.
-- A page is first listed (`page_list.c`), then drawn in strips (`page_image.c`), as a whole picture wouldn't fit in memory.
-- **DOS:** a VGA in 640x350 or 640x480 with 16 colors, or through VESA 640x480, 800x600 or 1024x768 with 256. Automatic takes the best up to 800x600.
-  A newly chosen screen shows a test first and goes back by itself, because the card can't tell what the monitor can do.
-- **Linux:** Sixel pictures, if the terminal has them. In tmux it may need `allow-passthrough`; the bottom line says so.
-- Other screens show the pages as text, with every line where it will fall.
+- It shows the pages as text, with every line where it will fall.
 - Pages are counted in the background, with the number so far in the top row. End waits for the count and shows it in a box.
 - Typing must keep up on an XT. On DOS a typed letter is put on the screen at once, and lines, pages and bars follow when no key comes for
   0.4 seconds, the line is full or another kind of key is pressed; all letters since then count as one insertion (`follow_letters()`).
   Where a letter can't be shown at once (centered lines), up to 14 are taken together while keys wait. A timer routine keeps
   64 more keys than the BIOS's 15, so that none is lost during a long redraw.
-- On an 8088 or 8086 (`screen_is_slow()`) the window always begins in Draft view, and each switch to Layout says at once that it is slow there.
 - One-color cards (MDA, Hercules) have a table of their own in `colors.c`: menus and boxes light on dark, shortcut letters bright and
   underlined, the chosen item and the bars dark on light, bold and underlined text really so, no shadows. Color schemes change nothing there.
 - An IBM CGA shows "snow" when its memory is used while it draws. On such cards `screen_dos.c` draws in a copy of
   the screen in ordinary memory (4 KB), and copies the changed parts to the card in the pause between two pictures. It never reads the card.
-- On DOS, scrolling moves the rows that stay in view inside the video memory (`graphic_move`), and only the others are drawn. Pages
-  stand at every fourth row there, so that mixed colors still fit together.
-- Only the pages in view are kept, and where each page starts. When memory runs short, the letters and the picture kept for speed
-  are given back (`memory_short`), and then the strips get smaller.
-- Quick puts letters at whole dots and draws pictures grainy; Fine takes longer.
 
 ### Save as PDF
 
-PDF is treated as one more printer, with the fonts every PDF reader has built in. It is also the way to today's printers.
+PDF is treated as one more printer, with the fonts every PDF reader has built in.
 DOS and Linux write the same file.
+
+### Plain text for a printer
+
+File > Print writes the pages as the simplest printers take them (`text_pages.c`), to a file or a [port](#printer-ports-on-dos): ten letters to an inch, six lines to an inch, CR and LF after each
+line and a form feed after each page. Text on the paper's very last line ends with CR only, or the form feed would push out an empty sheet.
+
+- The pages are laid out with the built-in TTY, whichever printer is chosen, because the lines must fit letters that are all as wide. So lines and pages can
+  differ from those on the screen. "This page" is the page that shows the cursor's place.
+- A page is put together in memory first (6 KB for Letter), as its columns, frames and headers don't come in the order of its lines.
+- Letters are plain ASCII, with stand-ins such as `e` for `é`, or those of the IBM PC (code page 437). The bottom line says how many letters have a stand-in.
+- Bold and underline are left out, or made with backspaces: bold is struck twice, and `_` is struck over the letter. Italic is underlined then.
+- Fonts, shading and pictures are left out.
+- Like a PDF, the file gets its name only when it is complete (`output_file.c`).
+- An emulated XT takes about 12 seconds a page, half as long as for a PDF.
 
 ### Printer descriptions
 
 Each printer is a text file, so that adding one doesn't change the program. So far a description holds only fonts and letter widths:
 [printers/README.md](../printers/README.md) explains the format. There are two, for PDF and for a plain teletype (TTY).
+Reading one as text takes an XT many seconds, so `make dos` also puts a ready-made copy (`.epw`, by `tools/ready_printer.c`) beside each. EP uses it only while
+its sums fit the `.epf`; without it, or after someone changes the text, it reads the text.
 TTY is built in too, so `EP.EXE` works alone.
 
 A document stores Word's font numbers. The description says which font each number is, and which one stands in for those the printer hasn't got.
@@ -258,7 +283,7 @@ Every code cites its manual and page, and is marked documented, emulated or test
 
 - What a printer lacks gets a stand-in: bold is struck twice, underline becomes a backspace and `_`, italic becomes underline.
 - Every job ends with a form feed and is titled `Electric Platen`, so that other programs sharing a printer can recognise it.
-- Jobs go to the printer port on DOS, to CUPS on Linux and to the print spooler on Windows.
+- Jobs go to a [printer port](#printer-ports-on-dos).
 
 | Family | Examples |
 |---|---|
@@ -276,6 +301,57 @@ Every code cites its manual and page, and is marked documented, emulated or test
 The first will be those that can be checked on real paper: both teletypes and Tandy DP. The others are written from manuals and marked as not
 tested until someone prints with them. The [roadmap](#roadmap) has the order.
 
+### Printer ports on DOS
+
+Steps 1 to 3 below are built; the printers' own codes aren't. This is the usual way to get pages out: the printer draws its own letters, so there is far less to work out
+than for a PDF. Save as PDF stays there as an option, and says first how long it will take.
+
+**In the Print box**
+
+- Where to: LPT1 to LPT3, COM1 to COM4, or a file. Only ports that the PC has are offered. Then all pages, this page or from one to another, and the
+  number of copies.
+- For a COM port also its speed, data bits, parity, stop bits, and how the printer says "wait": by its cable (hardware) or by XON/XOFF. All must be the
+  same as on the printer, whose manual or switches tell.
+- `ep.ini` remembers the port (`print_to`), the letters and how bold and underline are made, but not the pages and copies.
+- Printer Setup stays where the kind of printer is chosen; the port is a separate choice.
+
+**How the bytes get there**
+
+- The print engine and the printer's description make the bytes. `port_dos.c` only sends them, so everything before it can be checked with files.
+- Parallel (`port_dos.c`): through the BIOS (INT 17h; the file names its sources), which also tells whether the printer is on, has paper and is ready. That works on every PC, and with programs that send a
+  port elsewhere.
+- Serial (`port_dos.c` too): by the chip itself, as the BIOS can't hear a printer say "wait" while it sends. EP uses no interrupts. It looks before
+  each byte, and if several came from the printer meanwhile, the chip keeps the newest, which is the one that counts; a 16550's buffer is off for that.
+- By cable, both DSR and CTS must be on. If a port's interrupts are on, another program such as a mouse driver listens to it: EP asks first, and
+  puts everything back afterwards. An XOFF is remembered beyond the job, because the printer may still be full.
+- The settings (`serial_box.c`) are asked for at a port's first print, and kept in `ep.ini` for each port (`com1` to `com4`).
+- The page is worked out in pieces and sent as it goes. Nothing needs a copy of the job on the disk, which can be a nearly full floppy.
+
+**When something goes wrong**
+
+- EP looks at the printer before the first byte. If it is off, out of paper or not ready, a box says which, with Try Again and Cancel. Nothing was sent
+  yet, so trying again is safe.
+- If it stops in the middle, EP waits, says so in the progress box, and goes on from the same byte when the printer is ready. EP never
+  sends anything twice by itself: part of it may be on paper already.
+- A serial printer that says nothing can't be told from one that is switched off. The box then says only what EP knows.
+- The box from `progress.c` shows the page and the time left. Esc stops the job. The printer still prints what it holds, so EP says that the page may
+  be incomplete, and offers to push out the paper with a form feed.
+- "Sent to LPT1" is all that EP claims at the end, not "Printed".
+
+**In this order**
+
+1. The Print box and plain text to a file, on all systems. Built.
+2. The parallel port, with plain text and with backspace for bold and underline. Built; tried in an emulator, not on paper.
+3. The serial port, by cable or XON/XOFF. Built; tried in an emulator with a made-up slow printer, not on a real PC or on paper.
+4. The printer's own codes, beginning with the Tandy DMP-133.
+
+**How it is tested:** the bytes with files on every system, the ports in DOSBox-X, which can write what arrives there to a file, and an XT's speed there too.
+The maintainer runs all prints on real printers. The BIOS calls and the serial chip's registers are looked up in a cited reference when they are built.
+
+**The starting printer** is TTY, so that lines and pages match what a port printer puts on paper. A printer that was chosen before stays.
+
+**Left out:** printing in the background while someone types. On an XT it would slow the typing.
+
 ## Differences
 
 The program began as a close copy of the way Word 5.5 looks and works. It keeps that look, but new parts do what makes sense to today's
@@ -292,8 +368,10 @@ users. These differences are meant.
 - The look follows Word, but the keys are today's: Ctrl+S, Ctrl+C, Ctrl+Z and so on. Ctrl+T is italic, because a terminal can't tell Ctrl+I from Tab.
 - A new page number is centered; Word puts it 7.25 inches from the left.
 - A new header or footer is for all pages; Word leaves out the first.
-- Index and contents marks are made in boxes; in Word they are typed and hidden by hand. A table of contents can go at the cursor.
+- Index and contents marks are made in boxes; in Word they are typed and hidden by hand.
 - A mixed check box goes from `[-]` to On, Off and back to `[-]`; in Word every check box has `[-]`.
+
+**Unlike Electric Platen:** see [What was left out](#what-was-left-out).
 
 **Unlike the C++ version**
 
@@ -312,18 +390,17 @@ users. These differences are meant.
 
 A slow 386 must keep up with typing. No new feature may make typing or scrolling slower. "Fast enough" means as fast as Word 5.5, timed in the same way.
 
-Measured in DOSBox-X as a slow 386 with 384 KB (3,000 cycles):
+Measured before the split from Electric Platen, in DOSBox-X as a slow 386 with 384 KB (3,000 cycles):
 
 | What | Electric Platen | Word 5.5 |
 |---|---|---|
 | A letter, title page of `SHOPBOOK.DOC` (165 pages), Draft | 60 ms | 50 ms |
-| The same in Layout | 120 ms | |
 | A letter in `HANDBOOK.DOC` | 20 ms | 20 ms |
 | Enter | 80 ms | 30 ms |
 | The slowest Page Up, from the end of `SHOPBOOK.DOC` | 550 ms | 210 ms |
 | Searching all of `SHOPBOOK.DOC` | 3 s | 4 to 5 s |
-| Print Preview, a page of text, Quick | 4 s | |
-| Print Preview, a full page with a picture, Quick | 8 s | |
+
+The documents named here are in `tests/samples/old-demos`.
 
 Memory left free: 52 KB with `REPORT.DOC` open, 44 KB with `SHOPBOOK.DOC`.
 
@@ -333,8 +410,7 @@ Memory left free: 52 KB with `REPORT.DOC` open, 44 KB with `SHOPBOOK.DOC`.
   Pages and sheets counted after an edit are compared with those made from nothing.
 - `tests/saved.txt` has a sum for each saved sample. A changed sum means that saving changed. The first ones were made
   from files that had been checked in Word 5.5 itself.
-- `tests/looks.txt` does the same for how documents look: where lines start, what stands where on each page, and the pages as drawn, dot for
-  dot. It also covers the color schemes. The first sums were made when the last comparison with the C++ version had passed.
+- `tests/looks.txt` does the same for how documents look: where lines start, what stands where on each page. It also covers the color schemes. The first sums were made when the last comparison with the C++ version had passed.
 - Some checks need Microsoft's sample documents, which
   [aren't in the repository](../tests/samples/word55/README.md).
 - `make measure` builds a DOS program that measures memory and time.
@@ -343,60 +419,9 @@ Memory left free: 52 KB with `REPORT.DOC` open, 44 KB with `SHOPBOOK.DOC`.
 
 ## Roadmap
 
-The order isn't settled. The largest open part is printing on paper. Numbers are
-[issues on GitHub](https://github.com/ZeroBaud/electric-platen/issues), which have the current state.
+1. Measure size, memory and speed anew, now that the parts above are gone.
+2. Plan how to make it faster on an 8088, with more assembly language where it helps.
+3. The printers' own codes, beginning with the Tandy DMP-133.
+4. Try it on a real PC.
 
-**Printing and pages**
-
-- Printing on paper ([#31](https://github.com/ZeroBaud/electric-platen/issues/31)), in this order:
-  1. The Print box, and plain text for almost any older printer: to a file, the printer port or a print queue.
-     The File menu keeps the choice of a printer, because it decides which fonts there are. The Print box uses the same choice.
-     If the document uses fonts that a newly chosen printer hasn't got, a box names them and offers three ways:
-     - **Cancel:** the old printer stays.
-     - **Keep the fonts:** the document doesn't change, and the pages use substitutes. The font list says so, such as "Times (prints as Courier)".
-     - **Choose other fonts:** the user picks a font of the new printer for each missing one.
-
-     After the last two, lines and pages are laid out anew. Choosing other fonts changes the text of the document, as one step for Undo, but not
-     its style sheet, which other documents may use. The substitute is already filled in for each font.
-
-     Opening a document with fonts that the present printer hasn't got shows a warning box too, not only a line at the bottom. Its buttons are
-     Keep Fonts, Choose Others and Change Printer. So that it stays rare, new users start with the PDF printer, which has Courier, Helvetica and
-     Times, and no longer with TTY. A printer that was chosen before stays. To measure on DOS: memory and speed with PDF as the start.
-     Save as PDF doesn't ask: it uses the PDF fonts only while it saves.
-  2. Tandy DMP-133, with codes that were tested on paper.
-  3. Today's printers on Linux: the pages go to the print queue as a PDF.
-  4. Epson FX, marked as not tested on paper until someone prints with it.
-  5. Later: pictures on dot-matrix printers, LaserJet, PostScript, and Print Merge.
-- Footnotes at the foot of their page ([#29](https://github.com/ZeroBaud/electric-platen/issues/29)); marks other than numbers.
-- Pictures ([#30](https://github.com/ZeroBaud/electric-platen/issues/30)): more kinds, and changing the size of one already there.
-- Settings that are kept in the file but don't show yet: line numbers, mirror margins and side-by-side paragraphs.
-- Index and contents count pages as Layout shows them, following the Hidden Text preference, so the numbers can differ from the printed pages.
-
-**Editing**
-
-- Several documents open at once, and Close ([#26](https://github.com/ZeroBaud/electric-platen/issues/26)).
-- Spelling ([#19](https://github.com/ZeroBaud/electric-platen/issues/19)).
-- Reveal Codes, as WordPerfect had ([#23](https://github.com/ZeroBaud/electric-platen/issues/23)).
-- Shortcut keys that can be changed ([#24](https://github.com/ZeroBaud/electric-platen/issues/24)).
-- Templates for new documents ([#62](https://github.com/ZeroBaud/electric-platen/issues/62)): our own files, made from publishers' rules, not copies of their templates.
-- Citations and a bibliography ([#61](https://github.com/ZeroBaud/electric-platen/issues/61)). How a Word 5.5 file keeps the sources is still to be decided.
-- Linked spreadsheet tables ([#22](https://github.com/ZeroBaud/electric-platen/issues/22)). The link and the last values are kept already.
-- A box for the document's summary information.
-- Later, perhaps: Repeat, Glossary, Outline, Thesaurus, Hyphenate, Sort, Line Draw, Renumber and Macros. Not planned: File Management, Print Queue
-  and DOS Commands.
-
-**Files**
-
-- A file format of our own ([#20](https://github.com/ZeroBaud/electric-platen/issues/20)) for what Word 5.5 files can't hold. `.EPD` is Word's layout with an extra
-  block that has its own version number; `.EPZ` is the same, compressed. Saving as Word 5.5 will first list what would be lost. To be tested: whether Word 5.5 opens an
-  `.EPD` and ignores the block.
-- Real tables ([#68](https://github.com/ZeroBaud/electric-platen/issues/68)), which need `.EPD`.
-- `.docx` and `.rtf` ([#21](https://github.com/ZeroBaud/electric-platen/issues/21)), to exchange documents with today's Word. How to do this in little memory is still to be decided.
-- Markdown: `.md` files open and save unchanged, with their headings and emphasis colored on the screen and formatted on paper.
-
-**Systems**
-
-- A real DOS PC ([#17](https://github.com/ZeroBaud/electric-platen/issues/17)).
-- Speed: as fast as Word 5.5 on every key ([#28](https://github.com/ZeroBaud/electric-platen/issues/28)).
-- Windows ([#18](https://github.com/ZeroBaud/electric-platen/issues/18)).
-- An installer for DOS that asks for the folders, printer and screen, and writes them to `ep.ini`.
+Larger new features, such as spelling or several open documents, are for Electric Platen, not for this version.

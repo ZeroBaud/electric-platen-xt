@@ -4,6 +4,7 @@
  * of the memory, without a file). So a full disk refuses new pages, but never a change to one given out before. */
 #include "store.h"
 #include "memory.h"
+#include "files.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -318,10 +319,6 @@ uint32_t store_add(const void *bytes, size_t length) {
     return place;
 }
 
-void store_add_together(void) {
-    if (add_limit != scratch_end) add_place = add_limit = scratch_end;
-}
-
 uint32_t store_reserve(uint32_t length) {
     return more_pages((size_t)((length + STORE_PAGE - 1) / STORE_PAGE));
 }
@@ -343,12 +340,14 @@ int store_failed(void) {
 
 /* ---- Files ---- */
 
+#define SAME_NAME(first, second) (stricmp(first, second) == 0)
+
 /* 1 if two paths lead to the same file. */
 static int same_file(const char *first, const char *second) {
 #if defined(__WATCOMC__) || defined(__DJGPP__)
     char full_first[LONGEST_PATH], full_second[LONGEST_PATH];
     return _fullpath(full_first, first, LONGEST_PATH) && _fullpath(full_second, second, LONGEST_PATH) &&
-        stricmp(full_first, full_second) == 0;
+        SAME_NAME(full_first, full_second);
 #else
     char *full_first = realpath(first, NULL), *full_second = realpath(second, NULL);
     const int same = full_first && full_second && strcmp(full_first, full_second) == 0;
@@ -370,7 +369,8 @@ int store_open_file(const char *path, uint32_t *size) {
     int file;
     long length;
 #ifdef __WATCOMC__
-    /* DOS would let a file be deleted through one opening while another still reads it, so there is only one. */
+    /* DOS would let a file be deleted through one opening while another still reads it, and Windows wouldn't let it be renamed,
+       so there is only one. */
     file = open_with_path(path);
     if (file) {
         ++files[file].users;

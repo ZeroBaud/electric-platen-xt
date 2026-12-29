@@ -293,12 +293,10 @@ static int delete_near_link(Editor *editor, uint32_t *cursor) {
 static const char *random_list(Editor *editor, uint32_t *cursor) {
     static const char *const words[] = {"Apple", "apple", "Pear: green", "Zoo; big", "banana"};
     const uint32_t before = document_sum(&editor->document, 1);
-    const unsigned action = random_below(8);
-    const int kind = (int)random_below(2);
+    const unsigned action = random_below(6);
     const char *problem = NULL;
-    uint32_t from, to, moved, made;
-    ListLook look;
-    int result, has_list;
+    uint32_t from, to, moved;
+    int result;
     random_stretch(editor, *cursor, &from, &to);
     if (action == 0) { /* A mark typed by hand, which may be empty or never end. */
         static const char *const typed[] = {".i.;", ".i.: ;", ".c.;", ".c.::;", ".i.\"open", ".c.\"", ".i.a:;", ".i..i.b;"};
@@ -312,23 +310,8 @@ static const char *random_list(Editor *editor, uint32_t *cursor) {
         return result == EDIT_NO_ROOM ? "a typed mark ran out of room" : NULL;
     }
     if (action < 3) result = mark_index_entry(editor, cursor, from, words[random_below(5)], random_below(2) ? "" : words[random_below(5)], &moved, &problem);
-    else if (action < 6) result = set_heading_level(editor, cursor, from, to, (int)random_below(5), &problem);
-    else {
-        look.numbers = (int)random_below(4);
-        look.indent = 144 * (int)random_below(3); /* Few different ones, as above. */
-        look.capitals = (int)random_below(2);
-        look.at_end = (int)random_below(2);
-        if (kind == LIST_INDEX && look.numbers == NUMBERS_NONE) look.numbers = NUMBERS_COMMA;
-        result = make_list(editor, cursor, kind, &look);
-        if (result == EDIT_DONE && !disk_is_full) {
-            made = document_sum(&editor->document, 0);
-            if (!marked_entries(editor, kind, &has_list) || !has_list) problem = "the list isn't found again";
-            else if (make_list(editor, cursor, kind, &look) != EDIT_DONE) problem = "the list can't be made again";
-            else if (made != document_sum(&editor->document, 0)) problem = "the list isn't the same the second time";
-        }
-        if (problem) return problem;
-    }
-    if (result == EDIT_NO_ROOM) return document_sum(&editor->document, 1) != before ? "a refused list changed the document" : "a list ran out of room";
+    else result = set_heading_level(editor, cursor, from, to, (int)random_below(5), &problem);
+    if (result == EDIT_NO_ROOM) return document_sum(&editor->document, 1) != before ? "a refused mark changed the document" : "a mark ran out of room";
     if (result != EDIT_DONE && document_sum(&editor->document, 1) != before) return "a refused mark changed the document";
     return result < 0 && result != EDIT_BLOCKED && result != EDIT_WRONG_LETTER ? "marking went wrong" : NULL;
 }

@@ -1,9 +1,9 @@
 /* Draws what stands around the page: ribbon, title, ruler, scroll bars, status line and help line. */
 #include "window_parts.h"
-#include "layout_view.h"
 #include "menu.h"
 #include "properties.h"
 #include "screen.h"
+#include "sheets.h"
 #include "styles.h"
 #include "view_settings.h"
 #include <string.h>
@@ -26,6 +26,7 @@ void place_bars(Window *window) {
     const int edge = view_settings.window_borders != 0;
     const int room = window->width - edge - (edge || view_settings.vertical_scroll);
     int inset, spare, row = view_settings.menu != 0, bottom = window->height - 1 - (view_settings.message_bar != 0);
+    window->section_whole = section_whole(&window->editor->document, window->cursor);
     window->has_ribbon = view_settings.ribbon;
     window->has_ruler = view_settings.ruler;
     window->has_status_bar = view_settings.status_bar;
@@ -35,12 +36,11 @@ void place_bars(Window *window) {
     window->text_top = row;
     window->status_row = window->has_status_bar ? bottom-- : -1;
     window->row_count = bottom - row + 1 - (edge || view_settings.horizontal_scroll);
-    if (window->layout) { layout_place(window); return; }
     window->page_width = widest_section(&window->editor->document);
-    /* The page stands in the middle, with a column more for the cursor behind a full line. */
-    inset = window->page_width + 1 < room ? (room - window->page_width - 1) / 2 : 0;
+    /* The cursor's page stands in the middle, with a column more for the cursor behind a full line. */
+    inset = window->section_whole + 1 < room ? (room - window->section_whole - 1) / 2 : 0;
     /* Longer lines run into the margin. The page moves aside only if they need its room. */
-    spare = room - window->page_width - 1 - window->overflow;
+    spare = room - window->section_whole - 1 - window->overflow;
     if (inset > spare) inset = spare > 0 ? spare : 0;
     window->page_width += window->overflow;
     window->text_width = window->page_width + 1 < room - inset ? window->page_width + 1 : room - inset;
@@ -79,7 +79,6 @@ void paint_empty_window(Window *window) {
     for (row = 0; row < window->height; ++row) screen_fill(row,0,window->width,' ',color_for(COLOR_PAGE));
     if (view_settings.menu) menu_bar_draw();
     if (view_settings.window_borders || view_settings.horizontal_scroll) screen_fill(bottom, 0, window->width, ' ', color_for(COLOR_PAGE));
-    if (window->layout) layout_forget_screen(window);
     else if (view_settings.window_borders) screen_letter(bottom, 0, 0x258F, color_for(COLOR_PAGE));
     paint_horizontal_bar(window);
     if (view_settings.message_bar) screen_fill(window->height - 1, 0, window->width, ' ', color_for(COLOR_MESSAGE));
@@ -105,7 +104,6 @@ void paint_thumb(Window *window, int offset, int length) {
 void paint_scroll_bars(Window *window) {
     int number = window->row_count - 1, length, offset;
     if (!view_settings.vertical_scroll) return;
-    if (window->layout) { layout_paint_scroll_bar(window); return; }
     while (number && window->rows[number].is_empty) --number;
     offset = find_thumb(window->editor->document.length, window->rows[number].line.next - window->top, window->top, window->row_count - 2, &length);
     paint_thumb(window, offset, length);
@@ -225,7 +223,7 @@ void paint_ruler(Window *window) {
     const TextLine *line = &window->rows[window->cursor_row].line;
     const int format = window->ruler_preview ? window->ruler_preview - 1 : (int)line->format;
     const ParagraphShape *shape;
-    /* In Layout view the ruler stands over the cursor's column of text. */
+    /* The ruler follows the visible columns of text. */
     const int first = window->first_column - window->line_left;
     int column, number;
     if (!window->has_ruler || (window->shown_ruler_format == format && window->shown_ruler_width == line->page_width && window->shown_ruler_left == window->line_left)) return;
@@ -233,7 +231,7 @@ void paint_ruler(Window *window) {
     window->shown_ruler_format = format;
     window->shown_ruler_width = line->page_width;
     screen_fill(window->ruler_row, 0, window->width, ' ', color_for(COLOR_PAGE));
-    if (view_settings.window_borders && !window->layout) screen_letter(window->ruler_row, 0, 0x258F, color_for(COLOR_PAGE));
+    if (view_settings.window_borders) screen_letter(window->ruler_row, 0, 0x258F, color_for(COLOR_PAGE));
     screen_fill(window->ruler_row, window->text_left, window->text_width, ' ', color_for(COLOR_RULER));
     for (column = first > 0 ? first : 0; column <= line->page_width && column < first + window->text_width; ++column)
         screen_letter(window->ruler_row, window->text_left + column - first, ruler_mark(column, line->page_width), color_for(COLOR_RULER));
@@ -306,8 +304,7 @@ void paint_status(Window *window, int column) {
         screen_fill(window->status_row, 0, window->width, ' ', color_for(COLOR_STATUS));
         paint_printer(window);
     }
-    if (window->layout) layout_paint_status(window, column);
-    else if (column != window->shown_column || row->page != window->shown_page || total != window->shown_total || row->page_line != window->shown_page_line) {
+    if (column != window->shown_column || row->page != window->shown_page || total != window->shown_total || row->page_line != window->shown_page_line) {
         strcpy(text, "Page ");
         add_known(text, row->page);
         strcat(text, " of ");

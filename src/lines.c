@@ -134,6 +134,15 @@ int widest_section(const Document *document) {
     return widest;
 }
 
+int section_whole(const Document *document, uint32_t place) {
+    const Link *end = section_end(document, place);
+    const unsigned format = end ? end->value : last_section(document);
+    const int widest = widest_section(document), columns = (int)section_value(document, format, 17, 1, 1);
+    long whole = width_of_section(document, format, TWIPS_PER_COLUMN);
+    if (columns > 1) whole = whole * columns + (long)cells_from((long)section_value(document, format, 22, 2, 0), TWIPS_PER_COLUMN) * (columns - 1);
+    return whole < widest ? (int)whole : widest;
+}
+
 unsigned section_number(const Document *document, uint32_t place) {
     unsigned found = 1;
     size_t number;
@@ -657,6 +666,31 @@ static int printed_tab(LineBreaker *breaker, uint32_t place, int32_t column, int
     return (int)(stop > limit ? (limit > column ? limit - column : 1) : stop - column);
 }
 
+/* Goes past the plain letters from a place on that have one look and fit in the room, without looking up each. Returns how many, and
+   adds their widths to `*column`. It gives exactly what printed_letter() would; 0 leaves the next letter to that. */
+static unsigned printed_run(LineBreaker *breaker, uint32_t place, int32_t *column, int32_t room, unsigned *last_space) {
+    const uint8_t *bytes;
+    const uint16_t *widths;
+    size_t length;
+    uint32_t until, fitting;
+    unsigned count;
+    *last_space = 0;
+    if (*column >= room || room > 32767) return 0;
+    letter_format_at(&breaker->text, place, &until);
+    bytes = letters_shown_at(breaker, place, &length);
+    widths = printer_ready_widths(letter_property(bytes, length, FONT_NUMBER), letter_property(bytes, length, SIZE_HALF_POINTS),
+        letter_property(bytes, length, BOLD), letter_property(bytes, length, ITALIC),
+        letter_property(bytes, length, CAPITALS), letter_property(bytes, length, SMALL_CAPITALS));
+    /* The letters come last: looking up formats can put something else where they were. */
+    if (!widths || !(bytes = text_run(&breaker->text, place, &count))) return 0;
+    if (until - place < count) count = (unsigned)(until - place);
+    fitting = scan_widths(bytes, widths, count, (unsigned)(room - *column));
+    count = (unsigned)(fitting & 0xFFFF);
+    *column += (int32_t)(fitting >> 16);
+    *last_space = scan_last_space(bytes, count);
+    return count;
+}
+
 /* Chooses a line in twips, leaving its displayed columns in screen cells. */
 static void find_printed_end(LineBreaker *breaker, TextLine *line, int is_first) {
     const Document *document = breaker->text.document;
@@ -678,8 +712,15 @@ static void find_printed_end(LineBreaker *breaker, TextLine *line, int is_first)
     if (column >= room - right) column = room - right - 1;
     room -= right;
     for (;; ++place) {
-        int letter = text_byte(&breaker->text, place);
+        int letter;
         int32_t width;
+        if (!breaker->hides_hidden) {
+            unsigned last_space;
+            const unsigned count = printed_run(breaker, place, &column, room, &last_space);
+            if (last_space) word = place + last_space;
+            place += count;
+        }
+        letter = text_byte(&breaker->text, place);
         if (letter < 0) { end_line(line, place, place, 1); line->final = 1; return; }
         if (letter == LETTER_CR && text_byte(&breaker->text, place + 1) == LETTER_LF) { end_line(line, place, place + 2, 1); return; }
         if (breaker->hides_hidden && screen_leaves_out(breaker, place, letter)) {

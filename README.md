@@ -1,90 +1,60 @@
-# Electric Platen
+# Electric-Platen-XT
 
-A full-screen word processor in the style of Word 5.5 for DOS. It opens and
+A full-screen word processor in the style of Word 5.5, for the oldest DOS PCs: an 8088 or 8086 with 384 KB of memory. It opens and
 saves Word for DOS (`.DOC`) documents and plain text.
 
-![The screen: a newsletter in three columns, in Layout view](docs/pictures/layout.png)
+It was split off from [Electric Platen](https://github.com/ZeroBaud/electric-platen), which goes on for faster PCs. This version leaves out what an
+8088 is too slow for: editing in page layout, drawn pages in Print Preview, and making an index or a table of contents.
 
-**[User's manual](docs/manual.md)** · **[Example documents](demos/README.md)** · **[Changes](CHANGELOG.md)** · **[What is planned](https://github.com/users/ZeroBaud/projects/5)**
+**[User's manual](docs/manual.md)** · **[Example documents](demos)** · **[Changes](CHANGELOG.md)**
 
-> Version 0.6.4. It doesn't print on paper yet, but it saves the pages as PDF.
+> Not released yet. It was split off after version 0.6.4.
 
 ## What it does
 
-Do you have old Word for DOS files? Electric Platen opens, edits and saves Word 5.5 for DOS `.DOC` documents on Linux and on DOS.
+Do you have old Word for DOS files? It opens, edits and saves Word 5.5 for DOS `.DOC` documents.
 
 - **Opens and saves Word for DOS documents** up to Word 5.5, with their formatting, footnotes, bookmarks and style sheets.
   Plain text files too.
 - **Looks and works like Word 5.5:** pull-down menus, a ribbon with fonts and sizes, a ruler, dialog boxes and the mouse.
-- **Shows the page as it will print** in Layout view, with columns, headers and frames in place, or one plain column in Draft view.
 - **Formats** letters, paragraphs, tabs, borders, columns, margins, headers and footers.
 - **Style sheets:** use Word's own `.STY` files, or make your own.
-- **Inserts** footnotes, annotations, bookmarks, page numbers, pictures, whole files, an index and a table of contents.
+- **Inserts** footnotes, annotations, bookmarks, page numbers, pictures and whole files, and marks words for an index and headings for a table of contents.
 - **Finds and replaces** text, and undoes as many steps as you like.
 - **Handles long documents:** a book of 165 pages is no trouble on a PC with 384 KB of memory.
-- **Shows the printed pages** in Print Preview, with real letters and pictures where the screen can, and **saves them as a PDF file.**
+- **Shows the printed pages** as text in Print Preview, with columns, headers and frames in place, and **saves them as a PDF file.**
+- **Prints plain text,** which almost any older printer takes: to a parallel or serial port on DOS, or to a file.
 
-![The same newsletter in Print Preview, with its picture](docs/pictures/preview.png)
-
-Still to come: printing on paper. Commands that aren't ready are grey in the menus.
+Still to come: printing with the printer's own fonts, and more speed on an 8088. Commands that aren't ready are grey in the menus.
 
 ## What you need
 
-| System | Needs |
-|---|---|
-| MS-DOS | Any PC from the 8088 on, with 384 KB of memory. Real pages in Print Preview need a 386 and VGA. A mouse is optional. Copy `EP.EXE` and you are done; the folders `printers` and `fonts` beside it add more fonts and the pictures in Print Preview |
-| Linux | A terminal of at least 80 columns by 25 rows. It works over SSH too. Print Preview shows real pages only in [some terminals](docs/manual.md#real-pages-in-a-linux-terminal), such as foot; others show them as text |
-| Windows | Not ready yet |
+Any DOS PC from the 8088 on, with 384 KB of memory. A mouse is optional. Copy `EP.EXE` and you are done; the folder `printers` beside it adds
+more fonts.
 
-### On old PCs
-
-It runs on every PC from the 8088 on, and suits its looks to the graphics card. The same menu on three of them:
+It suits its looks to the graphics card. The same menu on three of them:
 
 | VGA | CGA | Hercules |
 |---|---|---|
 | ![The File menu on a VGA card, in color](docs/pictures/vga.png) | ![The File menu on a CGA card, in its 16 fixed colors](docs/pictures/cga.png) | ![The File menu on a Hercules card, in green on black, with underlined shortcut letters](docs/pictures/hercules.png) |
 
-- **8088 and 8086:** Draft view keeps up with your typing. Layout view works but is slow, and so is Print Preview of a long document.
+- **8088 and 8086:** it keeps up with your typing.
 - **CGA:** no "snow" while the screen changes.
 - **MDA and Hercules:** shortcut letters are bright and underlined, and what is chosen stands on a light bar.
-- **386 with VGA:** Print Preview shows real pages. Others show them as text.
 
-On DOS it has been tried only in the DOSBox-X emulator so far, not on a real PC.
-If you try it on one, please [tell us how it went](https://github.com/ZeroBaud/electric-platen/issues).
+It has been tried only in the DOSBox-X emulator so far, not on a real PC.
 
 **Keep a copy of documents that matter to you.** Saving also keeps the previous version, with the ending `.BAK`.
 
-## Get it
-
-Download it from the [releases page](https://github.com/ZeroBaud/electric-platen/releases/latest):
-
-- **DOS:** the file that ends in `-dos.zip`. Unpack it into a folder such as `C:\EP` and type `EP`.
-- **Linux:** unpack the file for your computer anywhere and type `./ep` in its folder.
-
-  | Computer | The file that ends in |
-  |---|---|
-  | PC (Intel or AMD, 64-bit) | `-linux-x86_64.tar.gz` |
-  | Raspberry Pi 3 or later with a 64-bit system, other 64-bit ARM | `-linux-aarch64.tar.gz` |
-  | Raspberry Pi 2 or later with a 32-bit system | `-linux-armhf.tar.gz` |
-
-  On a Raspberry Pi, `getconf LONG_BIT` says whether the system has 64 or 32 bits. For a Pi 1 or the first Zero, build it yourself.
-
-There is nothing to install. The manual and the example documents are included.
-
 ## Build it yourself
 
-On Linux you need a C compiler, `make` and ncurses:
+You need [Open Watcom](https://github.com/open-watcom/open-watcom-v2) 2.0 in `/opt/watcom`, on Linux with a C compiler and `make`:
 
 ```
-make
-build/ep demos/NEWSLET.DOC
+make dos                # makes build/bin/dos/EP.EXE
 ```
 
-For DOS you also need [Open Watcom](https://github.com/open-watcom/open-watcom-v2) 2.0 in `/opt/watcom`:
-
-```
-make dos                # makes build/dos/EP.EXE
-```
+`make` alone, with ncurses, builds the same program for a Linux terminal. It is there for the checks and for trying things out.
 
 ## First steps
 
@@ -99,15 +69,12 @@ Press **Alt** and a letter to open a menu, or **F10**. **Esc** goes back. The bo
 | Ctrl+F, F3 | Search, find next |
 | Ctrl+O, Ctrl+S, Ctrl+Q | Open, save, exit |
 
-The [manual](docs/manual.md) has the rest, from a first letter to an index.
+The [manual](docs/manual.md) has the rest, from a first letter on.
 
 ## Credits
 
 Written by ZeroBaud with the help of AI coding assistants: Claude (Anthropic)
 and Codex (OpenAI).
-
-The letters in Print Preview are small versions of the [Liberation Fonts](https://github.com/liberationfonts/liberation-fonts),
-under the SIL Open Font License 1.1 ([fonts/LICENSE.txt](fonts/LICENSE.txt)).
 
 The MS-DOS program is built with [Open Watcom](https://github.com/open-watcom/open-watcom-v2) and contains
 parts of its run-time library, copyright Open Watcom Contributors and Sybase, Inc., under the Sybase Open Watcom Public

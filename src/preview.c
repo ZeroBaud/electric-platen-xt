@@ -1,6 +1,5 @@
-/* What both kinds of Print Preview need: counting the pages, and the rows above and below them. */
+/* What Print Preview needs: counting the pages, and the rows above and below them. */
 #include "preview.h"
-#include "layout_view.h"
 #include "memory.h"
 #include "printer.h"
 #include "properties.h"
@@ -137,7 +136,7 @@ static int find_first_page(Preview *preview) {
 static const char *show_pages(Window *window) {
     static const char no_memory[] = "There isn't enough memory for Print Preview.";
     Preview preview;
-    const char *reason = NULL, *problem = NULL;
+    const char *problem = NULL;
     memset(&preview, 0, sizeof preview);
     preview.window = window;
     preview.pages = print_begin_kept(&window->editor->document, &window->kept_pages);
@@ -146,7 +145,7 @@ static const char *show_pages(Window *window) {
     if (find_first_page(&preview)) {
         /* All pages that were worked out before are counted at once. */
         preview_count(&preview, print_known(preview.pages) - !print_all_known(preview.pages), 0);
-        if (!graphic_preview(&preview, &reason)) text_preview(&preview, reason);
+        text_preview(&preview);
     }
     if (print_failed(preview.pages)) problem = no_memory;
     memory_free(preview.tops);
@@ -156,15 +155,12 @@ static const char *show_pages(Window *window) {
 }
 
 void preview_command(Window *window) {
-    const int has_layout = window->layout != NULL;
     const char *problem;
     show_preparing(0);
-    if (has_layout) layout_end(window); /* Its sheets need the memory. */
     store_make_room();
     problem = printer_breaks(1);
     if (!problem) problem = show_pages(window);
-    printer_breaks(view_settings.printed_breaks);
+    printer_breaks(0);
     store_take_back();
-    if (has_layout && !layout_begin(window)) problem = "There isn't enough memory for Layout view.";
     if (problem) window->message = problem;
 }

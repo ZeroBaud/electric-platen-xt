@@ -14,8 +14,8 @@
 #include "../src/store.h"
 #include "../src/codepage.h"
 #include "../src/insert.h"
-#include "../src/layout_view.h"
 #include "../src/word_count.h"
+#include "../src/port.h"
 #include "../src/edit_parts.h"
 #include "../src/properties.h"
 #include "../src/styles.h"
@@ -26,7 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { HEIGHT = 25, WIDTH = 80, LAYOUT_KEY = 12 };
+enum { HEIGHT = 25, WIDTH = 80 };
 static long keys_wanted = 6000; /* A long document gets fewer, and no search for its words: that would take minutes. */
 static int finds_words = 1;
 static struct { uint32_t letter; Colors colors; } cells[HEIGHT + 1][WIDTH], remembered[HEIGHT + 1][WIDTH];
@@ -55,6 +55,39 @@ static int count_move; /* Which movement key is next. */
 static int count_close_mode, count_mouse_down; /* Alternate OK shortcuts, Enter, Esc, and a mouse click. */
 static uint32_t word_count_key(void); /* Defined beside the screen assertions below. */
 static int word_count_waiting(void); /* Only a requested cancellation is queued during long work. */
+
+/* A made-up printer at LPT1, and the same at COM1. It keeps what it gets, and has its troubles when a check wants them. */
+static uint8_t *printed;
+static size_t printed_count, printed_room, trouble_at; /* Before this byte it runs out of paper, */
+static int trouble_polls, start_trouble;               /* for so many looks at it; and for so many it is off at first. */
+static int refuses_some;                               /* Some bytes only go through when they are sent again. */
+static unsigned sends;
+static int is_other_program, begun, ended, is_held; /* COM1 belongs to a mouse; how often a port was prepared and left; it sent XOFF. */
+static SerialSettings serial_seen;
+int port_exists(int port) { return port == 0 || port == FIRST_SERIAL; }
+int port_begin(int port, const SerialSettings *settings, int may_take) {
+    assert(port_exists(port) && begun == ended);
+    if (port && is_other_program && !may_take) return PORT_IN_USE;
+    serial_seen = *settings;
+    ++begun;
+    return PORT_READY;
+}
+void port_end(int port) { assert(port_exists(port)); ++ended; assert(begun == ended); }
+void port_forget_wait(int port) { assert(port == FIRST_SERIAL); is_held = 0; }
+int port_state(int port) {
+    assert(port_exists(port) && begun == ended + 1);
+    if (is_held) return PORT_HELD;
+    if (start_trouble) { --start_trouble; return PORT_OFF_LINE; }
+    if (printed_count == trouble_at && trouble_polls) { --trouble_polls; return PORT_NO_PAPER; }
+    return PORT_READY;
+}
+int port_send(int port, int byte) {
+    assert(port_exists(port) && begun == ended + 1);
+    if (refuses_some && ++sends % 97 == 0) return 0;
+    if (printed_count == printed_room) { printed_room = printed_room * 2 + 4096; printed = realloc(printed, printed_room); assert(printed); }
+    printed[printed_count++] = (uint8_t)byte;
+    return 1;
+}
 
 /* Opens the simulated screen. */
 int screen_open(void) { return 1; }
@@ -112,7 +145,6 @@ static uint32_t random_key(void) {
         static const uint32_t after_selection[] = {24, 3, 22, 8, KEY_DELETE, 13, 9, 'a'};
         return after_selection[(size_t)rand() % (sizeof after_selection / sizeof *after_selection)];
     }
-    if (rand() % 150 == 0) return LAYOUT_KEY;
     if (rand() % 1000 == 0) return 1; /* Select All rarely, so most edits keep a substantial document. */
     if (choice < 45) return (uint32_t)('a' + rand() % 26);
     if (choice < 58) return ' ';
@@ -224,17 +256,11 @@ static void check_text_rows(void) {
     puts("");
 }
 
-/* 1 in Layout view, by the status line. Its columns stand side by side, so the text can't be looked for row by row. */
-static int shows_layout(void) {
-    int column;
-    for (column = 0; column < 44; ++column) if (cells[HEIGHT - 2][column].letter == 'L' && cells[HEIGHT - 2][column + 1].letter == 'a') return 1;
-    return 0;
-}
 
 /* Lets the program count pages for a while; before the screens are compared, until it is done. */
 int screen_key_waiting(void) {
     if (hidden_script == 3 && !hidden_script_step) return 1;
-    if (go_keys) return cancel_count && go_key_next < go_key_count && go_keys[go_key_next] == 27;
+    if (go_keys) return cancel_count && go_key_next < go_key_count && go_keys[go_key_next] == 27 && printed_count >= trouble_at; /* Not before the printer stops. */
     if (word_count_test) return count_key < 2 || count_key >= 3 || word_count_waiting();
     return typed_ahead || (step == 0 && rand() % 8 == 0);
 }
@@ -339,7 +365,7 @@ uint32_t screen_key(void) {
     if (hidden_script) return hidden_script_key();
     if (only_preview) return 27;
     if (keys_pressed > keys_wanted) return 'd'; /* Don't save. */
-    if (step == 2) { compare_screens(); if (finds_words && !shows_layout()) check_text_rows(); }
+    if (step == 2) { compare_screens(); if (finds_words) check_text_rows(); }
     if (step == 0 || step == 2) {
         if (keys_pressed == keys_wanted) return keys_pressed++, 17; /* Ctrl+Q */
         ++keys_pressed;
@@ -581,7 +607,7 @@ static int check_text_preview(Editor *editor) {
     print_largest_paper(preview.pages, &preview.widest, &preview.highest);
     only_preview = 1;
     preview_count(&preview, 0, 0);
-    text_preview(&preview, NULL);
+    text_preview(&preview);
     only_preview = 0;
     is_wrong = !has_words(words);
     print_end(preview.pages);
@@ -602,7 +628,7 @@ static void go_script(Window *window, const uint32_t *keys, size_t count, uint32
     go_keys = NULL;
 }
 
-/* Exercise empty text, both page engines, bad input, restarts, notes and shared bookmark selection. */
+/* Exercise empty text, Draft pages, bad input, sections, notes and shared bookmark selection. */
 static void check_go_to(void) {
     static const uint32_t empty_page[] = {'p', 9, '1', 13};
     static const uint32_t bad_page[] = {'p', 9, 13, '0', 13, 'q', 13, 27};
@@ -628,12 +654,6 @@ static void check_go_to(void) {
     go_script(&window, empty_page, sizeof empty_page / sizeof *empty_page, 0);
     go_script(&window, bad_page, sizeof bad_page / sizeof *bad_page, 0);
     go_script(&window, no_bookmark, sizeof no_bookmark / sizeof *no_bookmark, 0);
-    if (!layout_begin(&window)) ++wrong;
-    else {
-        go_script(&window, empty_page, sizeof empty_page / sizeof *empty_page, 0);
-        go_script(&window, last_page, sizeof last_page / sizeof *last_page, 0);
-        layout_end(&window);
-    }
     edit_letter(&editor, &cursor, 'A');
     insert_break(&editor, &cursor, cursor, cursor, BREAK_PAGE);
     second_page = cursor;
@@ -653,15 +673,6 @@ static void check_go_to(void) {
     go_script(&window, cancelled, sizeof cancelled / sizeof *cancelled, second_section);
     cancel_count = 0;
     go_script(&window, section_two, sizeof section_two / sizeof *section_two, second_section);
-    if (!layout_begin(&window)) ++wrong;
-    else {
-        go_script(&window, page_two, sizeof page_two / sizeof *page_two, second_page);
-        go_script(&window, last_page, sizeof last_page / sizeof *last_page, second_section);
-        cancel_count = 1;
-        go_script(&window, cancelled, sizeof cancelled / sizeof *cancelled, second_section);
-        cancel_count = 0;
-        layout_end(&window);
-    }
     cursor = 0;
     insert_note(&editor, &cursor, 1, NULL, " ");
     note_first = 1;
@@ -698,6 +709,68 @@ static void check_go_to(void) {
     editor_free(&editor);
 }
 
+/* Runs the window with some keys, on an empty stack of paper. */
+static void print_script(Editor *editor, const uint32_t *keys, size_t count) {
+    go_keys = keys; go_key_count = count; go_key_next = 0;
+    printed_count = 0;
+    window_run(editor, "", NULL);
+    if (go_key_next != count) { printf("print: %d of %d keys used\n", (int)go_key_next, (int)count); ++wrong; }
+    go_keys = NULL;
+}
+
+/* Prints to the made-up printer: with troubles that pass nothing may be missing or come twice, and Esc must end one that doesn't pass. */
+static void check_printing(Editor *editor) {
+    static const uint32_t plain[] = {KEY_ALT + 'f', 'p', 13, 17};
+    static const uint32_t off_first[] = {KEY_ALT + 'f', 'p', 13, 13, 13, 17};
+    static const uint32_t twice[] = {KEY_ALT + 'f', 'p', 9, '2', 13, 17};
+    static const uint32_t gives_up[] = {KEY_ALT + 'f', 'p', 13, 27, 13, 17};
+    static const uint32_t no_feed[] = {KEY_ALT + 'f', 'p', 13, 27, 'n', 17};
+    static const uint32_t first_serial[] = {KEY_ALT + 'f', 'p', 'c', 13, 13, 17};
+    static const uint32_t serial_button[] = {KEY_ALT + 'f', 'p', 'c', KEY_ALT + 's', '1', '1', KEY_ALT + 'd', '7', KEY_ALT + 'p', 'o', KEY_ALT + 'b', '2',
+                                             KEY_ALT + 'w', 'x', 13, 13, 'a', 17};
+    static const uint32_t mouse_there[] = {KEY_ALT + 'f', 'p', 'c', 13, 27, 17}, mouse_taken[] = {KEY_ALT + 'f', 'p', 'c', 13, 'u', 17};
+    static const uint32_t no_serial[] = {KEY_ALT + 'f', 'p', KEY_ALT + 's', 27, 17};
+    uint8_t *right;
+    size_t length;
+#define PRINT(keys) print_script(editor, keys, sizeof keys / sizeof *keys)
+    PRINT(plain);
+    length = printed_count;
+    assert(length > 400 && printed[length - 1] == '\f');
+    right = malloc(length);
+    memcpy(right, printed, length);
+    start_trouble = 2; trouble_at = 300; trouble_polls = 50; refuses_some = 1;
+    PRINT(off_first);
+    if (printed_count != length || memcmp(right, printed, length)) { puts("print: troubles changed what was sent"); ++wrong; }
+    refuses_some = 0;
+    PRINT(twice);
+    if (printed_count != 2 * length || memcmp(right, printed, length) || memcmp(right, printed + length, length)) { puts("print: not two copies"); ++wrong; }
+    trouble_at = 0;
+    PRINT(first_serial);
+    if (printed_count != length || memcmp(right, printed, length) || serial_seen.speed != 9600 || serial_seen.data_bits != 8 ||
+        serial_seen.stop_bits != 1 || serial_seen.parity != PARITY_NONE || serial_seen.has_xon) { puts("print: COM1 at first"); ++wrong; }
+    is_held = 1;
+    PRINT(serial_button);
+    if (printed_count != length || memcmp(right, printed, length) || is_held || serial_seen.speed != 1200 || serial_seen.data_bits != 7 ||
+        serial_seen.stop_bits != 2 || serial_seen.parity != PARITY_ODD || !serial_seen.has_xon) { puts("print: COM1 as chosen"); ++wrong; }
+    is_other_program = 1;
+    PRINT(mouse_there);
+    if (printed_count) { puts("print: took the mouse's port"); ++wrong; }
+    PRINT(mouse_taken);
+    if (printed_count != length) { puts("print: didn't take the port"); ++wrong; }
+    is_other_program = 0;
+    PRINT(no_serial);
+    if (printed_count) { puts("print: LPT1 as a serial port"); ++wrong; }
+    cancel_count = 1; trouble_at = 300; trouble_polls = 12;
+    PRINT(gives_up);
+    if (printed_count != 302 || memcmp(right, printed, 300) || memcmp(printed + 300, "\r\f", 2)) { printf("print: %d bytes after Esc\n", (int)printed_count); ++wrong; }
+    trouble_polls = 12;
+    PRINT(no_feed);
+    if (printed_count != 300) { printf("print: %d bytes after Esc without a form feed\n", (int)printed_count); ++wrong; }
+    cancel_count = 0; trouble_at = 0; trouble_polls = 0;
+    assert(begun == ended);
+    free(right);
+}
+
 /* Open storage and a sample, then run scripted navigation or random editing checks. */
 /* Opens a sample and checks redraws, or runs the deterministic preview and Word Count cases. */
 int main(int argument_count, char **arguments) {
@@ -720,12 +793,15 @@ int main(int argument_count, char **arguments) {
     if (argument_count > 2 && !strcmp(arguments[2], "goto")) {
         check_go_to();
         keys_wanted = 0;
+    } else if (argument_count > 2 && !strcmp(arguments[2], "print")) {
+        check_printing(&editor);
+        keys_wanted = 0;
     } else if (argument_count > 2 && !strcmp(arguments[2], "word-count")) {
         check_word_count();
         keys_wanted = 0;
-    } else if (argument_count > 2 && (!strcmp(arguments[2], "hidden-keys") || !strcmp(arguments[2], "hidden-layout-keys") ||
-        !strcmp(arguments[2], "all-hidden-keys") || !strcmp(arguments[2], "all-hidden-layout-keys") ||
-        !strcmp(arguments[2], "hidden-cancel") || !strcmp(arguments[2], "hidden-layout-cancel"))) {
+    } else if (argument_count > 2 && (!strcmp(arguments[2], "hidden-keys") ||
+        !strcmp(arguments[2], "all-hidden-keys") ||
+        !strcmp(arguments[2], "hidden-cancel"))) {
         uint32_t cursor = 0;
         int number, values[MOST_PROPERTIES];
         editor_free(&editor); assert(document_begin(&document)); editor_begin(&editor, &document);
@@ -736,7 +812,7 @@ int main(int argument_count, char **arguments) {
         values[HIDDEN] = 1;
         assert(edit_format_letters(&editor, cursor, hidden_script >= 2 ? 0 : 1, hidden_script >= 2 ? cursor : 7, values) == EDIT_DONE);
         checked_document = &editor.document;
-        view_settings.hidden_text = 0; view_settings.layout = strstr(arguments[2], "layout") != NULL;
+        view_settings.hidden_text = 0;
         window_run(&editor, "", NULL);
         assert(hidden_script_step >= (hidden_script == 3 ? 2 : hidden_script == 2 ? 14 : 25)); hidden_script = 0; keys_wanted = hidden_script_step;
     } else if (argument_count > 2 && !strcmp(arguments[2], "preview")) {
@@ -745,10 +821,11 @@ int main(int argument_count, char **arguments) {
     } else window_run(&editor, arguments[1], NULL);
     editor_free(&editor);
     clipping_free();
-    settings_end(); /* It keeps the message that Layout view couldn't be remembered. */
+    settings_end(); /* Releases any settings failure message. */
     styles_close(); /* The inherited-hidden-text fixture registers an immutable sheet. */
     formats_close();
     store_close();
+    free(printed);
     printf("%s: %ld keys, %d screens wrong, %d text checks wrong\n", arguments[1], keys_wanted, wrong, wrong_text);
     return wrong || wrong_text || memory_in_use();
 }
@@ -773,8 +850,11 @@ int screen_insert(int behind, uint32_t letter) {
     return 1;
 }
 
-/* Some drawings seem to take long. */
-int screen_is_slow(void) { return 0; }
+/* Every look at it takes long, so that the box for long jobs appears. */
+uint32_t screen_time(void) {
+    static uint32_t ticks;
+    return ticks += 5;
+}
 unsigned screen_ticks(void) {
     static unsigned ticks;
     return ticks += (unsigned)rand() % 3;

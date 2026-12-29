@@ -467,7 +467,7 @@ const char *style_form(const Backdrop *backdrop, Style *style, int form) {
     if (form == STYLE_PARAGRAPH) note = "Sizes accept inches, cm and pt.";
     if (form == STYLE_POSITION) note = "Type inches, cm or pt. In line: with the text.";
     if (form == STYLE_RUNNING) note = "Distances belong to the section style.";
-    if (form == STYLE_NUMBERS) note = "The numbers show in Layout view.";
+    if (form == STYLE_NUMBERS) note = "The numbers show in Print Preview.";
     if (form == STYLE_RUNNING_POSITIONS) note = "Distances accept inches, cm and pt.";
     style_labels(draft->fields, draft->count, draft->labels, form == STYLE_PARAGRAPH ? "octbm" : form == STYLE_SECTION ? "ocprn" : form == STYLE_TABS ? "ocsla" : "oc");
     accepted = box_form(backdrop, titles[form], draft->fields, draft->count, note, &extras);

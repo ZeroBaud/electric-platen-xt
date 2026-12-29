@@ -1,6 +1,5 @@
 /* Navigation counts beside sheets.c on DOS, so each Esc poll does not reload two overlays. */
 #include "go_to.h"
-#include "layout_view.h"
 #include <string.h>
 
 /* Field bytes shared with Insert's note marks and the line breaker's displayed fields. */
@@ -80,46 +79,6 @@ static int draft_page(GoToDraft *draft) {
     return !was_cancelled;
 }
 
-/* Use Layout's own sheets, including section page-number restarts and empty sheets. */
-static int layout_page(GoToDraft *draft) {
-    Window *window = draft->window;
-    Sheets *sheets = layout_sheets(window);
-    uint32_t index = 0, best_place = 0, best_top = 0;
-    unsigned largest = 0;
-    int found = 0;
-    for (;;) {
-        const Sheet *sheet;
-        size_t piece_number;
-        if (go_to_stop()) return 0;
-        index = sheets_skip_to(sheets, (unsigned)index, draft->wanted > 65535UL ? 0 : (unsigned)draft->wanted, &largest);
-        preparing(index);
-        sheet = sheet_get_stoppable(sheets, (unsigned)index, go_to_stop);
-        if (was_cancelled) return 0;
-        if (!sheet) break;
-        for (piece_number = 0; piece_number < sheet->count; ++piece_number) {
-            const SheetPiece *piece = &sheet->pieces[piece_number];
-            if (!(piece->flags & PIECE_HAS_TEXT) || (piece->flags & (PIECE_IS_COPY | PIECE_IS_SOURCE))) continue;
-            if (sheet->number > largest) largest = sheet->number;
-            best_place = piece->start;
-            best_top = sheet->top + (uint32_t)piece->row;
-            if (sheet->number == draft->wanted) {
-                draft->place = piece->start;
-                draft->layout_top = sheet->top + (uint32_t)piece->row;
-                return 1;
-            }
-            found = 1;
-            break;
-        }
-        if (index == 65534UL) break;
-        ++index;
-    }
-    if (sheets_failed(sheets)) return 0;
-    if (draft->wanted <= largest) return 0;
-    draft->place = best_place;
-    draft->layout_top = best_top;
-    if (found) window->message = "Number too large. Went to the last page.";
-    return 1;
-}
 
 /* Search the link list in display order, sharing footnote and annotation numbering as the text does. */
 static int numbered_link(GoToDraft *draft) {
@@ -164,6 +123,6 @@ static int numbered_link(GoToDraft *draft) {
 int go_to_destination(GoToDraft *draft) {
     int found;
     was_cancelled = 0;
-    found = draft->kind == GO_PAGE ? (draft->window->layout ? layout_page(draft) : draft_page(draft)) : numbered_link(draft);
+    found = draft->kind == GO_PAGE ? draft_page(draft) : numbered_link(draft);
     return was_cancelled ? -1 : found;
 }

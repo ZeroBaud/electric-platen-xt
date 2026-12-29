@@ -1,4 +1,4 @@
-/* Turns the sheets of Layout view into printed pages, as described in print_pages.h: both use the same line and page breaks. */
+/* Turns the sheets from sheets.c into printed pages, as described in print_pages.h. */
 #include "print_pages.h"
 #include "codepage.h"
 #include "memory.h"
@@ -15,6 +15,8 @@ enum { HALF_CELL = PRINT_CELL / 2, NUMBER_HALF_POINTS = 24, MOST_ROWS_NOTED = 60
 struct PrintPages {
     Sheets *sheets;
     int unit;              /* Twips in a column of the sheets: 1 if letters have their own widths. */
+    int (*must_stop)(void); /* Asked at every row, */
+    int is_stopped;        /* and 1 once that gave up. */
     const PrintOutput *output;
     const Sheet *sheet;    /* The page being handed over, */
     const SheetPiece *piece; /* a row on it, */
@@ -363,7 +365,7 @@ static int is_from_edge(PrintPages *pages) {
     return paragraph_extra(bytes, length, CHANGE_HEADER, HEADER_FROM_EDGE) != 0;
 }
 
-/* Rows of the paper above a sheet's row 0. Layout view shows only one row of the top margin where that is empty. */
+/* Rows of the paper above a sheet's row 0, which has only one row of an empty top margin. */
 static int hidden_margin(const Sheet *sheet) { return sheet->body_top == 1 ? sheet->section.top_margin - 1 : 0; }
 
 /* 1 if a line is in the part of the page that is asked for. */
@@ -404,10 +406,9 @@ static void hand_over_shade(PrintPages *pages) {
 
 /* Hands over the letters and lines of a row. */
 static void hand_over_letters(PrintPages *pages) {
-    enum { NOTES_RULE_CELLS = 20 }; /* Two inches, our own choice. */
     int number;
     if (pages->piece->kind == ROW_NOTES_RULE) {
-        add_rule(pages, twips_of(pages, 0), twips_of(pages, 0) + NOTES_RULE_CELLS * PRINT_CELL, 0x2500, &usual_look);
+        add_rule(pages, twips_of(pages, 0), twips_of(pages, 0) + (int32_t)pages->piece->width * pages->unit, 0x2500, &usual_look);
         return;
     }
     if (add_frame(pages)) return;
@@ -519,6 +520,13 @@ PrintPages *print_begin_kept(const Document *document, const KeptSheets *kept) {
     return pages;
 }
 
+void print_watch(PrintPages *pages, int (*must_stop)(void)) {
+    pages->must_stop = must_stop;
+    sheets_watch(pages->sheets, must_stop);
+}
+
+int print_stopped(const PrintPages *pages) { return pages->is_stopped || sheets_stopped(pages->sheets); }
+
 void print_keep(PrintPages *pages, KeptSheets *kept) { sheets_keep(pages->sheets, kept); }
 
 void print_end(PrintPages *pages) {
@@ -527,7 +535,6 @@ void print_end(PrintPages *pages) {
     memory_free(pages);
 }
 
-int print_count_on(PrintPages *pages) { return sheets_settle(pages->sheets, NULL); }
 unsigned print_known(const PrintPages *pages) { return sheets_certain(pages->sheets); }
 int print_all_known(const PrintPages *pages) { return sheets_all_certain(pages->sheets); }
 int print_failed(const PrintPages *pages) { return sheets_failed(pages->sheets); }
@@ -575,6 +582,7 @@ int print_page(PrintPages *pages, unsigned page, const PrintOutput *output) {
         for (number = 0; number < pages->sheet->count; ++number) {
             if (pass == PICTURES && pages->sheet->pieces[number].kind != ROW_PICTURE) continue;
             if (!is_wanted(output, (int32_t)(pages->sheet->pieces[number].row + hidden_margin(pages->sheet)) * PRINT_ROW)) continue;
+            if (pages->must_stop && pages->must_stop()) { pages->is_stopped = 1; return 0; }
             if (!begin_row(pages, &pages->sheet->pieces[number])) continue;
             if (pass == SHADES) hand_over_shade(pages);
             else if (pass == LETTERS) hand_over_letters(pages);
@@ -586,15 +594,21 @@ int print_page(PrintPages *pages, unsigned page, const PrintOutput *output) {
 }
 
 int print_usual_letter(PrintPages *pages) {
-    enum { ENOUGH = 20000 }; /* Letters, so that a long document doesn't take long. */
+    enum { PARTS = 8, PART_LETTERS = 150 }; /* Parts from all over a long document: measuring all of its letters would take long. */
     LineBreaker *breaker = breaker_of(pages);
-    uint32_t place = 0, total = 0, count = 0;
+    const uint32_t length = breaker->text.document->length;
+    const unsigned parts = length > (uint32_t)PARTS * PART_LETTERS ? PARTS : 1;
+    uint32_t total = 0, count = 0;
+    unsigned part;
     int letter;
     if (pages->unit != 1) return PRINT_CELL;
-    for (; count < ENOUGH && (letter = text_byte(&breaker->text, place)) >= 0; ++place) {
-        if (letter < ' ' || paper_leaves_out(breaker, place, letter)) continue;
-        total += (uint32_t)paper_letter_width(breaker, place, letter);
-        ++count;
+    for (part = 0; part < parts; ++part) {
+        uint32_t place = length / PARTS * part, until = parts == 1 ? length : place + PART_LETTERS;
+        for (; place < until && (letter = text_byte(&breaker->text, place)) >= 0; ++place) {
+            if (letter < ' ' || paper_leaves_out(breaker, place, letter)) continue;
+            total += (uint32_t)paper_letter_width(breaker, place, letter);
+            ++count;
+        }
     }
     return count ? (int)(total / count) : PRINT_CELL;
 }

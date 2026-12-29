@@ -326,14 +326,13 @@ static void notes_and_index(void) {
     uint32_t cursor = 0, moved;
     view_settings.hidden_text = 1; fixture(&editor, "visible text");
     assert(mark_index_entry(&editor, &cursor, 0, "entry", "", &moved, &problem) == EDIT_DONE);
-    assert(marked_entries(&editor, LIST_INDEX, NULL) == 1);
+    assert(moved && editor.document.length > moved);
     assert(insert_note(&editor, &cursor, moved, NULL, "") == EDIT_DONE);
     assert(edit_letter(&editor, &cursor, 'n') == EDIT_DONE);
     property(&editor, 0, editor.document.length, HIDDEN, 1);
     view_settings.hidden_text = 0; lines_begin(&breaker, &editor.document);
     line = line_from(&breaker, 0);
     assert(line.start < editor.document.main_end && line.next > line.start);
-    assert(marked_entries(&editor, LIST_INDEX, NULL) == 1);
     assert(editor.document.link_count >= 2);
     unchanged_paper(&editor);
     editor_free(&editor);

@@ -250,12 +250,10 @@ static int use_key(Preview *preview, View *view, uint32_t key) {
     return 1;
 }
 
-void text_preview(Preview *preview, const char *reason) {
+void text_preview(Preview *preview) {
     static const char usual_keys[] = "PgUp/PgDn, arrows  Move    Home/End  First/last page    Esc  Close";
-    char keys[128] = "Esc  Close    Text only: ";
     View view;
     uint32_t key;
-    if (reason) append_text(keys, sizeof keys, reason);
     memset(&view, 0, sizeof view);
     /* Small letters get narrower columns, so that a line has room for as many as on paper. */
     view.cell = print_usual_letter(preview->pages);
@@ -266,7 +264,7 @@ void text_preview(Preview *preview, const char *reason) {
     screen_size(&view.height, &view.width);
     choose_first_column(preview, &view);
     do {
-        const char *shown_keys = reason ? keys : usual_keys;
+        const char *shown_keys = usual_keys;
         unsigned page;
         place_view(preview, &view);
         if (!draw_view(preview, &view)) shown_keys = "Esc  Close    Some of this page is missing: there isn't enough memory";

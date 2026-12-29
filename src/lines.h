@@ -39,7 +39,7 @@ typedef struct {
     /* Rows above and below the text that belong to this line. */
     uint8_t has_notes_rule, has_border_above, has_border_below;
     uint8_t is_printed;                /* It breaks where the printer will, and can be longer than the page is wide. */
-    uint8_t has_column_break;          /* In Layout view the text goes on in the next column. */
+    uint8_t has_column_break;          /* The text goes on in the next column of paper. */
     int blank_above, blank_below, outside_below; /* The last are outside the paragraph's frame, */
     int outside_above;                 /* and so are the first few of `blank_above`. */
     uint16_t meets_above, meets_below; /* 1 + the format of the paragraph whose frame touches this one's upper or lower line, or 0. */
@@ -79,7 +79,7 @@ typedef struct {
     uint32_t text_place;     /* and up to this place, all links before `text_link`, with so many notes' texts. */
     size_t text_link;
     unsigned text_count;
-    int uses_screen_breaks;  /* 1 while Layout view asks for lines beside other text, which longer ones would cover. */
+    int uses_screen_breaks;  /* 1 while sheets need lines confined beside other text or in several columns. */
     int breaks_as_printed;   /* 1 if the paragraph found last is one whose lines can break as the printer will. */
     /* For print_pages.c: 1 if hidden text is left out. Then all columns are of `unit` twips each: 1 if letters have the
        printer's own widths, or else a screen's column. */
@@ -90,7 +90,7 @@ typedef struct {
     PaperLook recent_looks[7]; /* Stretches of this paragraph and decoded formats until lines_begin. */
     unsigned next_look; /* Next earlier stretch to replace; reset with look. */
     uint8_t clock_fields;    /* CLOCK_ bits: the date or the time was asked for. */
-    int layout_width;        /* In Layout view the columns that the next lines may take, and then `page` is their page. 0 in Draft. */
+    int layout_width;        /* Width of the next lines on a sheet; `page` is their page number. 0 in Draft. */
 } LineBreaker;
 
 enum { HIDDEN_PROGRESS_STEP = 4096 }; /* Only long omitted stretches need progress or keyboard polling. */
@@ -100,6 +100,8 @@ void lines_remember(LineBreaker *breaker); /* Clears and enables the Draft windo
 void lines_begin(LineBreaker *breaker, const Document *document); /* For the screen. */
 void lines_begin_paper(LineBreaker *breaker, const Document *document, int unit); /* The same for print_pages.c. */
 int widest_section(const Document *document); /* In columns. */
+/* The columns of text of the section around a place, all side by side, but no more than widest_section(). */
+int section_whole(const Document *document, uint32_t place);
 /* The number of the section that starts behind a break and its columns of text. */
 void section_behind(const Document *document, uint32_t place, unsigned *number, unsigned *columns);
 /* How the section around a place starts, as Word stores it: 0 on the same page, else on a new one. */

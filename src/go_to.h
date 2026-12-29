@@ -16,7 +16,6 @@ typedef struct {
     int bookmark_count, kind;     /* List length and the currently displayed kind. */
     char range[48];               /* A cheap known limit; never starts pagination for the box. */
     uint32_t wanted, place;       /* Requested number and the destination, committed only on success. */
-    uint32_t layout_top;          /* First body row of a Layout page. */
     LineBreaker breaker;          /* Replay a bounded Draft checkpoint without a large stack frame. */
     TextReader reader;            /* Read note marks from disk, never the whole document. */
 } GoToDraft;

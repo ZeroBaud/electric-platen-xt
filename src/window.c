@@ -1,13 +1,13 @@
-/* Typing, in Draft view and with layout_view.c in Layout view. Only the visible lines are kept, as places in the text. */
+/* Typing in Draft view. Only the visible lines are kept, as places in the text. */
 #include "insert.h"
 #include "window.h"
 #include "format_box.h"
 #include "key_help.h"
-#include "layout_view.h"
 #include "paragraph_boxes.h"
 #include "memory.h"
 #include "menu.h"
 #include "pdf_command.h"
+#include "print_command.h"
 #include "preview.h"
 #include "properties.h"
 #include "screen.h"
@@ -24,7 +24,6 @@
 #include <string.h>
 
 enum { SMALLEST_HEIGHT = 25, SMALLEST_WIDTH = 80 };
-static const char layout_message[] = " Esc  Menus    Ctrl+L  Draft    Ctrl+S  Save    Ctrl+F  Search";
 static const char usual_message[] = " Esc  Menus    F1  Keys    Ctrl+S  Save    Ctrl+F  Search";
 static Window *asking_window; /* The one that asks for a missing disk. */
 
@@ -52,7 +51,6 @@ static void begin_lines(Window *window, int is_typing) {
     asked = window->pages.asked;
     pages_edited(&window->pages, from, behind, is_typing);
     window->is_above_right = is_typing && !memcmp(&asked, &window->pages.asked, sizeof asked) && !window->pages.has_moved;
-    if (window->layout) layout_edited(window, from, behind, is_typing);
 }
 
 /* Makes the window draw all its rows anew. */
@@ -360,7 +358,6 @@ static void find_scrolled_cursor(Window *window) {
 static void end_scrolling(Window *window) {
     if (!window->is_scrolled) return;
     window->is_scrolled = 0;
-    if (window->layout) { layout_find_cursor(window); return; }
     show_cursor_line(window);
 }
 
@@ -384,7 +381,6 @@ static int empty_rows(const Window *window) {
 
 /* The end of the text goes no higher than the last row. */
 void scroll_rows(Window *window, int rows) {
-    if (window->layout) { layout_scroll(window, rows); return; }
     begin_scrolling(window);
     if (rows < 0) { top_back(window, -rows); lay_out(window); }
     while (rows > 0 && !empty_rows(window)) {
@@ -413,7 +409,6 @@ void scroll_columns(Window *window, int first) {
 void scroll_to_thumb(Window *window, int thumb) {
     const int travel = window->row_count - 2 - window->shown_thumb_length;
     const uint32_t length = window->editor->document.length;
-    if (window->layout) { layout_scroll_to_thumb(window, thumb); return; }
     begin_scrolling(window);
     window->top = thumb >= travel ? length : thumb ? length / (uint32_t)travel * (uint32_t)thumb : 0;
     window->top = line_containing(&window->breaker, window->top);
@@ -509,9 +504,11 @@ static void paint_rows(Window *window) {
     }
 }
 
-/* Moves the page sideways if it is wider than the window and the cursor would be outside. */
+/* Moves the page sideways if it is wider than the window and the cursor would be outside. A line that fits in the window brings
+   the page back to its usual place, as after a single wide page. */
 static void show_cursor_column(Window *window, int column) {
     int first = window->first_column, number;
+    if (window->line_left + window->rows[window->cursor_row].line.page_width + window->overflow < window->text_width) first = 0;
     if (column < first) first = column;
     if (column >= first + window->text_width) first = column - window->text_width + 1;
     if (first == window->first_column) return;
@@ -523,8 +520,7 @@ static void show_cursor_column(Window *window, int column) {
 /* Makes room for the longest line in view. */
 static void follow_long_lines(Window *window) {
     int longest = window->overflow, number;
-    if (window->layout) longest = layout_overflow(window);
-    else for (number = 0; number < window->row_count; ++number) {
+    for (number = 0; number < window->row_count; ++number) {
         const Row *row = &window->rows[number];
         const int overflow = row->is_empty || row->part || row->is_page_rule ? 0 : line_overflow(&window->breaker, &row->line);
         if (overflow > longest) longest = overflow;
@@ -532,6 +528,17 @@ static void follow_long_lines(Window *window) {
     if (longest <= window->overflow) return;
     window->overflow = longest;
     place_bars(window);
+    for (number = 0; number < window->row_count; ++number) window->rows[number].painted_at = -1;
+    paint_empty_window(window);
+}
+
+/* Centers the page of another size that the cursor went to. */
+static void follow_section(Window *window) {
+    const int old_left = window->text_left, old_width = window->text_width;
+    int number;
+    if (section_whole(&window->editor->document, window->cursor) == window->section_whole) return;
+    place_bars(window);
+    if (window->text_left == old_left && window->text_width == old_width) return;
     for (number = 0; number < window->row_count; ++number) window->rows[number].painted_at = -1;
     paint_empty_window(window);
 }
@@ -553,7 +560,8 @@ static void draw_window(Window *window) {
     int column, place, row;
     if (window->is_undrawn) follow_letters(window);
     if (!view_settings.hidden_text) hidden_follow_cursor(window);
-    if (window->layout) layout_find_cursor(window); else find_rows(window);
+    follow_section(window);
+    find_rows(window);
     if (lines_hidden_cancelled) { hidden_finish_cancel(window); return; }
     window->is_typing = 0;
     if (printer_breaks_active()) follow_long_lines(window);
@@ -563,13 +571,13 @@ static void draw_window(Window *window) {
     if (!window->has_typed_letter || window->shown_letters < 0) paint_ribbon(window);
     paint_title(window);
     paint_ruler(window);
-    if (window->layout) layout_paint(window); else paint_rows(window);
+    paint_rows(window);
     paint_scroll_bars(window);
     paint_status(window, column);
-    paint_message(window, window->message ? window->message : window->layout ? layout_message : usual_message);
+    paint_message(window, window->message ? window->message : usual_message);
     window->has_typed_letter = 0;
     place -= window->first_column;
-    row = window->layout ? layout_cursor_row(window) : window->cursor_row < window->row_count ? window->text_top + window->cursor_row : -1;
+    row = window->cursor_row < window->row_count ? window->text_top + window->cursor_row : -1;
     screen_cursor(place >= 0 && place < window->text_width ? row : -1, window->text_left + place);
     screen_show();
 }
@@ -589,7 +597,7 @@ static int arrange_window(Window *window) {
     for (number = 0; number < window->row_count; ++number) rows[number].painted_at = -1;
     window->cursor_row = 0;
     begin_lines(window, 0);
-    if (!window->layout) window->top = line_containing(&window->breaker, window->top);
+    window->top = line_containing(&window->breaker, window->top);
     paint_empty_window(window);
     return 1;
 }
@@ -634,24 +642,6 @@ void show_from_start(Window *window) {
     window->kept_pages.is_valid = window->kept_pages.is_useless = 0;
     window->is_selecting = window->first_column = window->is_scrolled = window->overflow = 0;
     window->wanted_column = -1;
-    if (window->layout) layout_restart(window);
-    if (!resize_window(window)) forget_rows(window);
-}
-
-/* Switches between Draft and Layout view. */
-static void switch_view(Window *window) {
-    static const char slow_message[] = "Layout is slow on this PC. Ctrl+L returns to Draft.";
-    const int warns = !window->layout && screen_is_slow();
-    if (warns) { /* At once, as working out and drawing the page takes seconds. */
-        window->message = slow_message;
-        paint_message(window, slow_message);
-        screen_show();
-    }
-    if (window->layout) layout_end(window);
-    else if (!layout_begin(window)) { window->message = "There isn't enough memory for Layout view."; return; }
-    window->wanted_column = -1;
-    view_settings.layout = window->layout != NULL;
-    if (!view_save()) window->message = settings_failure();
     if (!resize_window(window)) forget_rows(window);
 }
 
@@ -678,7 +668,6 @@ static int ask_for_disk(const char *path) {
 static void move_by_line(Window *window, int is_up) {
     const TextLine *present = &window->rows[window->cursor_row].line;
     TextLine line = *present;
-    if (window->layout) { layout_move_by_line(window, is_up); return; }
     if (is_up) line = line_from(&window->breaker, lines_back(&window->breaker, present->start, 1));
     else if (!line.final) line = line_from(&window->breaker, line.next);
     window->cursor = place_at_column(window, &line, window->wanted_column);
@@ -691,7 +680,6 @@ static void move_by_screen(Window *window, int is_up) {
     const Row *kept = &window->rows[window->row_count - ROWS_KEPT];
     const Row *last = &window->rows[window->row_count - 1];
     int row = window->cursor_row;
-    if (window->layout) { layout_move_by_screen(window, is_up); return; }
     if (is_up) {
         if (!window->top && window->top_part == -rows_above(&window->rows[0].line)) row = 0;
         top_back(window, window->row_count - ROWS_KEPT);
@@ -903,11 +891,6 @@ static void follow_edit(Window *window, uint32_t old_length, int is_simple, uint
     const int added = (int)(int32_t)(length - old_length);
     const int is_mark = !is_letters && (added == 2 || added == -2), is_typing = is_letters || (is_simple && (added == 1 || added == -1));
     const uint32_t second = second_line(window);
-    if (window->layout) {
-        begin_lines(window, is_typing);
-        if (!is_simple && !arrange_window(window)) window->message = "There isn't enough memory for that.";
-        return;
-    }
     if (!is_simple && widest_section(&window->editor->document) != window->page_width && !arrange_window(window)) window->message = "There isn't enough memory for that.";
     begin_lines(window, is_typing);
     if (is_mark && shows_frame(window)) is_simple = 0;
@@ -951,7 +934,7 @@ static int show_letter_at_once(Window *window, uint32_t letter) {
     Row *row = &window->rows[window->cursor_row];
     const TextLine *line = &row->line;
     int behind = window->line_left + line->right_edge - window->first_column;
-    if (window->layout ? !layout_shows_cursor_line(window) : window->cursor_row >= window->row_count) return 0;
+    if (window->cursor_row >= window->row_count) return 0;
     if (row->part || row->is_page_rule || row->is_empty || line->moved || line->picture_rows || line->break_kind) return 0; /* The letters before it would move too. */
     if (behind > window->text_width) behind = window->text_width;
     row->painted_at = -1;
@@ -989,7 +972,6 @@ static void type_key(Window *window, uint32_t key) {
     explain(window, result);
     if (result >= 0 || is_history) window->is_selecting = 0;
     if (result != EDIT_DONE && !is_history) {
-        if (is_letter && window->layout) layout_forget_screen(window); /* The letter must go again. */
         if (!window->is_undrawn) window->unseen_letters = 0;
         return;
     }
@@ -1003,6 +985,8 @@ static void type_key(Window *window, uint32_t key) {
     window->is_undrawn = 1;
 }
 
+static const char nothing_to_paste[] = "Nothing has been cut or copied yet.";
+
 /* Cuts, copies or pastes. */
 static void clipping_key(Window *window, uint32_t key) {
     enum { COPY_KEY = 3, PASTE_KEY = 22 };
@@ -1011,7 +995,7 @@ static void clipping_key(Window *window, uint32_t key) {
     const int is_selected = selection_range(window, &from, &to);
     int result;
     if (key == PASTE_KEY ? !edit_can_paste() : !is_selected) {
-        window->message = key == PASTE_KEY ? "Nothing has been cut or copied yet." : "Select some text first: hold Shift and move the cursor.";
+        window->message = key == PASTE_KEY ? nothing_to_paste : "Select some text first: hold Shift and move the cursor.";
         return;
     }
     if (key == COPY_KEY) result = edit_copy(window->editor, from, to);
@@ -1088,21 +1072,14 @@ static void use_font_list(Window *window, int property) {
     if (!resize_window(window)) forget_rows(window);
 }
 
-/* Applies the remembered printer breaks and restarts the visible window. */
-static void apply_printed_breaks(Window *window) {
-    static char message[128];
-    const char *problem = printer_breaks(view_settings.printed_breaks);
+/* Restores Draft line breaks and restarts the window after choosing a printer. */
+static void refresh_printer(Window *window) {
+    const char *problem = printer_breaks(0);
     uint32_t cursor = window->cursor, anchor = window->anchor;
     show_from_start(window);
     window->cursor = cursor;
     window->anchor = anchor;
     if (problem) window->message = problem;
-    else if (view_settings.printed_breaks && !printer_is_measured()) {
-        strcpy(message, "No change with ");
-        strcat(message, printer_name());
-        strcat(message, ": all its letters are one screen column wide");
-        window->message = message;
-    }
 }
 
 /* File > Printer Setup. */
@@ -1110,7 +1087,7 @@ static void use_printer_box(Window *window) {
     Backdrop backdrop;
     backdrop.draw = redraw_all;
     backdrop.context = window;
-    if (printer_box(&backdrop, &window->message)) apply_printed_breaks(window);
+    if (printer_box(&backdrop, &window->message)) refresh_printer(window);
     redraw_all(window);
 }
 
@@ -1120,11 +1097,6 @@ static uint32_t use_command(Window *window, int command) {
     uint32_t from, to;
     if (command != COMMAND_NONE) window->is_scrolled = 0;
     selection_range(window, &from, &to);
-    if (command == COMMAND_PRINTED_BREAKS) {
-        view_settings.printed_breaks = !view_settings.printed_breaks;
-        apply_printed_breaks(window);
-        if (!view_save()) window->message = settings_failure();
-    }
     if (command == COMMAND_RULER) window->has_ruler = !window->has_ruler;
     if (command == COMMAND_RIBBON) window->has_ribbon = !window->has_ribbon;
     if (command == COMMAND_STATUS_BAR) window->has_status_bar = !window->has_status_bar;
@@ -1134,7 +1106,6 @@ static uint32_t use_command(Window *window, int command) {
         view_settings.status_bar = (uint8_t)window->has_status_bar;
         if (!view_save()) window->message = settings_failure();
     }
-    if (command == COMMAND_LAYOUT) switch_view(window);
     redraw_all(window);
     if (command == COMMAND_KEYS) {
         const Backdrop backdrop = window_backdrop(window);
@@ -1152,12 +1123,13 @@ static uint32_t use_command(Window *window, int command) {
     if (command == COMMAND_GO_TO) { go_to_command(window); redraw_all(window); }
     if (command == COMMAND_PRINTER_SETUP) use_printer_box(window);
     if (command == COMMAND_PDF) pdf_command(window);
+    if (command == COMMAND_PRINT) print_command(window);
     if (command == COMMAND_WORD_COUNT) word_count_command(window);
     if (command == COMMAND_PREVIEW) {
         preview_command(window);
         if (!resize_window(window)) forget_rows(window);
     }
-    if (command >= COMMAND_BREAK && command <= COMMAND_CONTENTS) insert_command(window, command);
+    if (command >= COMMAND_BREAK && command <= COMMAND_HEADING) insert_command(window, command);
     if (command == COMMAND_RULER_TABS) set_ruler_tabs(window, from, to);
     if (command >= COMMAND_DEFINE_STYLES && command <= COMMAND_ATTACH_STYLES) {
         if (command == COMMAND_ATTACH_STYLES) attach_styles_command(window);
@@ -1183,8 +1155,6 @@ static uint32_t use_menu(Window *window, uint32_t key) {
     usable[COMMAND_PASTE] = edit_can_paste();
     usable[COMMAND_FIND_NEXT] = search_is_ready(window);
     usable[COMMAND_SELECT_ALL] = window->editor->document.length > 0;
-    usable[COMMAND_PRINTED_BREAKS] += view_settings.printed_breaks;
-    usable[COMMAND_LAYOUT] += window->layout != NULL;
     usable[COMMAND_RULER] += window->has_ruler;
     usable[COMMAND_RIBBON] += window->has_ribbon;
     usable[COMMAND_STATUS_BAR] += window->has_status_bar;
@@ -1197,10 +1167,12 @@ static uint32_t use_menu(Window *window, uint32_t key) {
     return use_command(window, command);
 }
 
+enum { QUIT_KEY = 17 };
+
 /* Does what a key asks. Returns 0 if that is to leave. */
 static int use_key(Window *window, uint32_t key) {
-    enum { SELECT_ALL_KEY = 1, BOLD_KEY = 2, NEW_KEY = 14, OPEN_KEY = 15, QUIT_KEY = 17, SAVE_KEY = 19, UNDERLINE_KEY = 21,
-           DOUBLE_UNDERLINE_KEY = 4, SEARCH_KEY = 6, STRIKE_KEY = 11, LAYOUT_KEY = 12, ITALIC_KEY = 20 };
+    enum { SELECT_ALL_KEY = 1, BOLD_KEY = 2, NEW_KEY = 14, OPEN_KEY = 15, SAVE_KEY = 19, UNDERLINE_KEY = 21,
+           DOUBLE_UNDERLINE_KEY = 4, SEARCH_KEY = 6, STRIKE_KEY = 11, ITALIC_KEY = 20 };
     if (key == KEY_MOUSE) {
         const int command = window_mouse(window);
         key = command == COMMANDS ? use_menu(window, KEY_MOUSE) : command == COMMAND_NONE ? KEY_NONE : use_command(window, command);
@@ -1220,7 +1192,6 @@ static int use_key(Window *window, uint32_t key) {
     else if (key == ITALIC_KEY) toggle_letters(window, ITALIC);
     else if (key == DOUBLE_UNDERLINE_KEY) toggle_letters(window, DOUBLE_UNDERLINE);
     else if (key == STRIKE_KEY) toggle_letters(window, STRIKE);
-    else if (key == LAYOUT_KEY) use_command(window, COMMAND_LAYOUT);
     else if (key == SEARCH_KEY) use_command(window, COMMAND_SEARCH);
     else if (key == 7 || key == KEY_F5) use_command(window, COMMAND_GO_TO);
     else if (key == KEY_F3) use_command(window, COMMAND_FIND_NEXT);
@@ -1243,10 +1214,6 @@ enum { QUIET_TENTHS = 10 }; /* While keys follow each other within this time, no
 static void count_while_idle(Window *window) {
     enum { LINES_AT_ONCE = 1 }; /* On a slow PC it takes a hundredth of a second, and a key must not wait longer. */
     const unsigned total = window->pages.total;
-    if (window->layout) {
-        while (!layout_is_counted(window) && !screen_key_waiting()) if (layout_count(window)) { draw_window(window); return; }
-        return;
-    }
     if (window->pages.is_settled || (window->has_keys && screen_key_within(QUIET_TENTHS))) return;
     while (!window->pages.is_settled && !screen_key_waiting()) {
         window->pages.must_stop = screen_key_waiting;
@@ -1302,8 +1269,6 @@ void window_run(Editor *editor, const char *path, const char *message) {
     asking_window = window;
     store_ask = ask_for_disk;
     hidden_progress_begin(window);
-    /* A slow PC begins in Draft, whatever was used last. */
-    if (view_settings.layout && !screen_is_slow() && !layout_begin(window)) window->message = "There isn't enough memory for Layout view.";
     if (!resize_window(window)) refuse_screen();
     else for (show_limits(window);;) {
         int height, width;
@@ -1334,7 +1299,6 @@ void window_run(Editor *editor, const char *path, const char *message) {
     asking_window = NULL;
     lines_hidden_progress = NULL;
     pages_free(&window->pages);
-    layout_end(window);
     memory_free(window->search);
     memory_free(window->rows);
     lines_remember(NULL);

@@ -3,7 +3,7 @@
 /* One byte per choice; these never belong to document history. */
 #include <stdint.h>
 typedef struct {
-    uint8_t splash_screen, mouse, layout, printed_breaks, ruler, ribbon, status_bar;
+    uint8_t splash_screen, mouse, ruler, ribbon, status_bar;
     uint8_t tabs, paragraph_marks, spaces, menu, window_borders, message_bar;
     uint8_t horizontal_scroll, vertical_scroll, line_numbers;
     uint8_t hidden_text; /* Show stored hidden letters; paper always leaves them out. */

@@ -1,4 +1,4 @@
-/* Layout view works out only the sheets an edit can have changed. This edits a document at random and compares its sheets with
+/* Edits a document at random and compares the page engine's sheets with
  * those of a fresh start: sheets_check FILE [SEED [STEPS [PRINTER.epf]]]. With a fifth argument it checks the printed pages that
  * are worked out ahead and kept between edits instead; there "-" is the plain printer. */
 #include "../src/printer.h"
@@ -117,8 +117,9 @@ static int compare(Sheets *kept, int unit) {
         if (okay && one->count) {
             const SheetPiece *piece = &one->pieces[random_below((uint32_t)one->count)], *found;
             if ((piece->flags & PIECE_HAS_TEXT) && !(piece->flags & PIECE_IS_COPY)) {
-                const Sheet *sheet = sheet_with(kept, piece->start, &found);
-                okay = sheet && found && sheet->index == index && found->start == other->pieces[piece - one->pieces].start;
+                const uint32_t wanted = piece->start;
+                const Sheet *sheet = sheet_with(kept, wanted, &found);
+                okay = sheet && found && sheet->index == index && found->start == wanted;
                 if (!okay) printf("sheet %u: a line isn't found\n", index);
             }
         }
@@ -139,13 +140,12 @@ static int compare(Sheets *kept, int unit) {
 /* Stops the counting of sheets now and then, as a key does. */
 static int sometimes(void) { return !random_below(40); }
 
-/* Follows the last edit, and prepares for the next one as the window does before a key. */
+/* Follows an edit and sometimes asks for its sheet before the next edit. */
 static void follow(Sheets *sheets, uint32_t cursor, int is_prepared) {
     uint32_t from, behind;
     const SheetPiece *piece;
-    const Sheet *sheet;
     if (edit_changes(&editor, &from, &behind)) sheets_edited(sheets, from, behind);
-    if (is_prepared && (sheet = sheet_with(sheets, cursor, &piece)) != NULL) sheets_expect_edit(sheets, sheet->index, cursor);
+    if (is_prepared) sheet_with(sheets, cursor, &piece);
 }
 
 /* Types and erases a few letters in one place, as people do: most of them move no line, and then no sheet is laid out again. */
@@ -265,7 +265,7 @@ int main(int count, char **arguments) {
     if (count > 5) {
         const int is_plain = !strcmp(arguments[4], "-");
         printer_begin("ep");
-        if (!is_plain && printer_choose(arguments[4])) { puts("no such printer"); return 2; }
+        if (printer_choose(is_plain ? "tty.epf" : arguments[4])) { puts("no such printer"); return 2; }
         okay = check_kept(is_plain ? 144 : 1, steps);
         printer_breaks(0);
     }

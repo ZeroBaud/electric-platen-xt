@@ -39,8 +39,9 @@ int screen_move_rows(int top, int left, int height, int width, int distance);
 int screen_insert(int behind, uint32_t letter);
 void screen_show(void);  /* Makes everything written since the last time visible. */
 int screen_key_waiting(void); /* 1 if screen_key() won't have to wait. */
-int screen_is_slow(void);     /* 1 on a PC with an 8088 or 8086, for which Layout view is a lot of work. */
+void screen_find_speed(void); /* Fills in pc_speed. Can be called before the screen is opened. */
 unsigned screen_ticks(void); /* A clock with 18 ticks a second, to notice a slow PC. It stands still on Linux. */
+uint32_t screen_time(void); /* The time in 18ths of a second since some moment, on every system. On DOS that is midnight. */
 int screen_key_within(int tenths); /* Waits for a key for some tenths of a second. 1 if there is one for screen_key(). */
 uint32_t screen_key(void); /* Waits for a key without keeping the processor busy. */
 #endif

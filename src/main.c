@@ -1,5 +1,6 @@
 /* Electric Platen: edit the Word document or plain text named on the command line. */
 #include "edit.h"
+#include "files.h"
 #include "memory.h"
 #include "screen.h"
 #include "store.h"
@@ -37,6 +38,7 @@ static const char *open_document(Document *document, const char *path) {
     return document_new(document, path) ? NULL : "There isn't enough memory for Electric Platen.";
 }
 
+
 /* Edits one document. Returns what went wrong before that, or NULL. */
 static const char *run(const char *program, const char *path) {
     Document document;
@@ -47,11 +49,12 @@ static const char *run(const char *program, const char *path) {
     if (problem) return problem;
     editor_begin(&editor, &document);
     settings_begin(program);
+    screen_find_speed();
     settings_hold();
     view_load();
     color_load();
     message = printer_begin(program);
-    { const char *width_problem = printer_breaks(view_settings.printed_breaks);
+    { const char *width_problem = printer_breaks(0);
       if (width_problem) message = width_problem; }
     settings_release();
     problem = styles_load(&editor, path);

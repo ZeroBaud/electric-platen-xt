@@ -1,15 +1,11 @@
 #ifndef EP_ENTRIES_H
 #define EP_ENTRIES_H
-/* Words marked for an index or a table of contents, and the lists made from them. The marks are Word 5.5's: a hidden
- * .i. or .c. before the words, and a ; or the end of the paragraph behind them. A finished list stands between two
- * hidden lines, so that Word and this program can find and renew each other's. */
+/* Words marked for an index or a table of contents. The marks are Word 5.5's: a hidden .i. or .c. before the words, and a ; or the end of
+ * the paragraph behind them. This version only makes the marks, not the lists. */
 #include "edit.h"
 
 enum { LIST_INDEX, LIST_CONTENTS };
 enum { DEEPEST_ENTRY = 9, LONGEST_WORDS = 60 /* Letters that words_at_cursor() offers. */ };
-
-/* How many entries with words are marked; `*has_list` (may be NULL) becomes 1 if a list of this kind was made earlier. */
-uint32_t marked_entries(const Editor *editor, int kind, int *has_list);
 
 /* What the box offers as an entry: the selected words, or the word around the cursor. UTF-8. */
 void words_at_cursor(const Editor *editor, uint32_t from, uint32_t to, char *text, size_t room);
@@ -21,14 +17,4 @@ int mark_index_entry(Editor *editor, uint32_t *cursor, uint32_t from, const char
 int heading_level(const Editor *editor, uint32_t place);
 /* The same for all paragraphs from `from` to `to`, or 0 to take their marks away. One undo step. */
 int set_heading_level(Editor *editor, uint32_t *cursor, uint32_t from, uint32_t to, int level, const char **problem);
-
-enum { NUMBERS_NONE, NUMBERS_RIGHT, NUMBERS_DOTTED, NUMBERS_COMMA };
-typedef struct {
-    int numbers;    /* How a line shows its page numbers. */
-    int indent;     /* Twips for each level. */
-    int capitals;   /* Index only: main entries begin with a capital. */
-    int at_end;     /* A new list goes to the end of the text, else to the cursor. */
-} ListLook;
-/* Makes a list, or renews the one made earlier. One undo step. */
-int make_list(Editor *editor, uint32_t *cursor, int kind, const ListLook *look);
 #endif

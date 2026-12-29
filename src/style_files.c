@@ -8,6 +8,7 @@
 #include "sections.h"
 #include "settings.h"
 #include "utf8.h"
+#include "files.h"
 
 #include <string.h>
 #include <unistd.h>

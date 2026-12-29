@@ -41,8 +41,6 @@ void screen_show(void) {}
 void screen_cursor(int row, int column) { (void)row; (void)column; }
 /* Scheme installation has no hardware side effects here. */
 void screen_refresh_colors(void) {}
-/* The preview has checks of its own. */
-const char *preview_options_box(const Backdrop *backdrop) { (void)backdrop; return NULL; }
 /* Remember whether a committed preference enabled the mouse. */
 void screen_use_mouse(int wanted) { mouse_used = wanted; }
 /* About must not ask for a timeout, unlike the start-up screen. */
@@ -100,7 +98,7 @@ int main(int count, char **arguments) {
     assert(settings_write("future_choice","still here"));
     assert(settings_write("layout","on")); assert(settings_write("printed_breaks","on"));
     view_load(); color_load(); original = view_settings;
-    assert(original.layout && original.printed_breaks && original.hidden_text);
+    assert(original.hidden_text);
     {
         static const uint32_t hide[] = {KEY_ALT+'h',13};
         static const uint32_t cancel_hidden[] = {KEY_ALT+'h',27};
@@ -162,5 +160,5 @@ int screen_move_rows(int top, int left, int count, int width, int distance) {
 /* Nothing is typed into a text here. */
 int screen_insert(int behind, uint32_t letter) { (void)behind; (void)letter; return 0; }
 /* Drawing takes no time here. */
-int screen_is_slow(void) { return 0; }
+void screen_find_speed(void) {}
 unsigned screen_ticks(void) { return 0; }

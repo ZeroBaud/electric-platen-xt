@@ -328,7 +328,7 @@ static void field_key(const Backdrop *backdrop, BoxField *fields, int count, For
     } else if (key == KEY_DOWN || (key == ' ' && (fields[state->focus].kind != FIELD_TEXT || state->replace)))
         choose_field(backdrop, fields, state, place, 0);
     else if (fields[state->focus].kind == FIELD_TEXT) edit_field(&fields[state->focus], state, key);
-    else if (key >= 'A' && key <= 'z' && fields[state->focus].choices) {
+    else if (((key >= 'A' && key <= 'z') || (key >= '0' && key <= '9')) && fields[state->focus].choices) {
         BoxField *field = &fields[state->focus];
         int current = -1;
         for (number = 0; field->choices[number]; ++number) if (!strcmp(field->value, field->choices[number])) current = number;

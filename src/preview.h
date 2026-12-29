@@ -1,7 +1,7 @@
 #ifndef EP_PREVIEW_H
 #define EP_PREVIEW_H
-/* File > Print Preview: the pages as they will print, below each other. Nothing can be edited here. text_preview.c shows them on
- * any screen and graphic_preview.c on those that can show dots; preview.c has what both need. */
+/* File > Print Preview: the pages as they will print, below each other. Nothing can be edited here. text_preview.c shows them;
+ * preview.c counts the pages and draws the rows above and below them. */
 #include "print_pages.h"
 #include "window_parts.h"
 
@@ -36,8 +36,5 @@ enum { PLACE_ROOM = 48 };
 void preview_place(const Preview *preview, unsigned page, char *text); /* "Page 3 of 12", or until all are counted "Counting pages: 7    Page 3". */
 int preview_close_clicked(const Preview *preview); /* 1 if the mouse was pressed on the title's x. */
 
-void text_preview(Preview *preview, const char *reason); /* `reason` is why it isn't the other one, or NULL. */
-/* Returns 0 if it can't show the pages, and why in `reason`. */
-int graphic_preview(Preview *preview, const char **reason);
-int graphic_try(const char *mode); /* Shows a test picture. 1 if the user says that it can be read. */
+void text_preview(Preview *preview);
 #endif

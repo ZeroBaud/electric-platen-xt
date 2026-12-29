@@ -1,28 +1,27 @@
-# Electric Platen user's manual
+# Electric-Platen-XT user's manual
 
 ## 1. What you need
 
-Electric Platen edits one document at a time. It reads and writes Word for DOS documents and plain text.
+Electric-Platen-XT is Electric Platen for the oldest PCs, those with an 8088 or 8086. It is called Electric Platen below.
+It edits one document at a time. It reads and writes Word for DOS documents and plain text.
 This manual describes version 0.6.4.
 
 On DOS, use EP.EXE on any PC from the 8088 on, with at least 384 KB of memory. A mouse driver is optional.
 It works with VGA, EGA, CGA, MDA and Hercules cards. On MDA and Hercules, which have no colors, shortcut
 letters are bright and underlined, and what is chosen stands on a light bar. Italic letters are only bright there.
-Print Preview shows real pages on a 386 with VGA, and text on other PCs.
-On Linux, use ep in a terminal with at least 80 columns and 25 rows. The terminal must support the
+For trying things out it can also be built for Linux; then use ep in a terminal with at least 80 columns and 25 rows. The terminal must support the
 program's screen controls. Keys passed through a terminal may differ from keys on a DOS keyboard.
 You need a writable disk for your work and temporary files, even when the document fits on the screen.
 
 Keep the supplied `printers` folder beside the program, or in the folder from which you start it.
-Its descriptions supply the font names offered by Printer Setup. Without a description the program
-uses TTY. A printer choice here selects fonts; it does not send a job to a printer.
-Print Preview takes the shapes of its letters from the `fonts` folder. Keep it there too.
+Its descriptions supply the font names offered by Printer Setup. The program starts with TTY, whose letters are
+all as wide. PDF has Courier, Helvetica and Times. A printer choice here selects fonts; where to print is asked by File > Print.
 
 ## 2. Start and leave
 
-On DOS, type `EP` and press Enter. On Linux, type `build/ep` from the project folder.
+On DOS, type `EP` and press Enter. On Linux, type `build/bin/linux/ep` from the project folder.
 If ep is installed elsewhere, use its path instead.
-To open a document immediately, add its name: `EP LETTER.DOC` or `build/ep LETTER.DOC`.
+To open a document immediately, add its name: `EP LETTER.DOC` or `build/bin/linux/ep LETTER.DOC`.
 A name that does not exist on the command line starts a new document with that name.
 Give at most one name. An option such as `--version` is not a special command.
 
@@ -65,7 +64,7 @@ This is an 80-column capture of LETTER.DOC, with colors omitted. The document is
 ▏      list  describes  what each one needs. Please telephone before you
 ▏      begin if any repair costs more than the machine is worth.               ↓
 ▏
- Page 1 of 1   │ Line 1   Col 21            Style  Normal        ▼         TTY
+ Page 1 of 1   │ Line 1   Col 21            Style  Normal        ▼         PDF
  Esc  Menus    Ctrl+S  Save    Ctrl+F  Search
 ```
 
@@ -73,11 +72,9 @@ The top row is the menu bar. The ribbon below it shows the font and size at the 
 and bold, italic and underline controls. The title is the file name, or `(Untitled)`.
 An asterisk beside it means there are unsaved document changes.
 
-The main area starts in Draft view, one column of text with rules between the pages. Press Ctrl+L, or choose
-View > Layout, to see the sheets as they will print: columns side by side, frames, headers, footers and page numbers
-in their places. You can type and edit there too. Ctrl+L goes back, and Electric Platen remembers which view you like.
-On a PC with an 8088 or 8086, Layout view is slow, so Electric Platen always starts in Draft there.
-In both views letters are all as wide as a screen cell, whatever their font and size. Page counts can take a moment to settle in a long document.
+The main area shows the text in one column, with rules between the pages. This is Draft view. Columns side by side, frames, headers and footers
+show in their places in File > Print Preview.
+Letters are all as wide as a screen cell, whatever their font and size. Page counts can take a moment to settle in a long document.
 The right scroll bar moves through the document. A horizontal bar appears when the text is too wide.
 
 The status bar shows page, line, column, paragraph style and printer font description.
@@ -235,47 +232,54 @@ is an offered escape, but loses document features. Use a different name and reta
 ### Seeing the printed pages
 
 File > Print Preview shows the pages as they will print. PgUp/PgDn and the arrows move, Home and End go to the first and
-last page, and W changes between the whole page and its full width. Esc closes it.
+last page. Esc closes it. The pages show as text, with every line where it will fall.
 
 In a long document the pages are counted while you look at them: the top row says how many so far, and the total when all are
 counted. End has to wait for that. A box then shows the count and goes away by itself when the last page appears; Esc stops waiting and leaves
 you on the page you were on.
 
-It needs a VGA card on DOS, or a terminal that can show Sixel pictures, and the `fonts` folder beside the program. Without them
-you see the pages as text, and the bottom line says why.
-
-View > Preferences > Preview Screen sets how it looks. Quality is Quick, with grainy pictures and less even letters, or Fine, which
-takes longer. On DOS you can also choose the screen: larger ones show more and take longer. A new screen shows a test picture first;
-press Enter if you can read it, or wait and the old one comes back.
-
-### Real pages in a Linux terminal
-
-To show the printed pages as pictures, the terminal must have a feature called Sixel. It is part of the terminal program and can't be added to
-one that lacks it. Electric Platen finds out by itself; there is nothing to set. If you see only text, use another terminal:
-
-| Terminal | Shows real pages |
-|---|---|
-| foot, on a Wayland desktop | Yes; tried on a Raspberry Pi 400 |
-| Konsole, WezTerm, mlterm | Current versions should |
-| xterm | Usually, if started as `xterm -ti vt340` |
-| Windows Terminal, over SSH | From version 1.22 |
-| The Raspberry Pi's usual terminal, GNOME Terminal, Alacritty, kitty | No |
-
-On a Raspberry Pi, Debian or Ubuntu, this installs and starts foot. Then start Electric Platen in its window:
-
-```
-sudo apt install foot
-foot
-```
-
-Over SSH, the terminal on the computer in front of you is the one that counts. Without such a terminal you can still save the pages as PDF
-and look at them in a PDF reader.
-
 ### Saving as PDF
 
+This takes about half a minute for each page on an 8088 or 8086. EP says about how long it will take before it starts.
+
 File > Save as PDF writes the pages to a PDF file. It proposes the document's name with `.PDF` and asks before replacing a file.
+If it takes longer than a second, a box shows the page, how much is done and about how long is left. Esc or Cancel stops it, and no file is written.
 The document itself isn't saved by this. PDF files use Courier, Helvetica and Times. To see those fonts and their line breaks while
 you write, choose PDF in File > Printer Setup. Esc stops a long document; no unfinished file is left.
+
+### Printing plain text
+
+File > Print prints the pages as plain text, in the form that almost any older printer takes. On DOS it sends them to a parallel or
+serial port. On every system it can write them to a file.
+
+- **Where to:** LPT1 to LPT3 and COM1 to COM4, as far as the PC has them, or File. EP remembers the choice. On Linux it is always a file, so the box
+  doesn't ask. A file gets the document's name with `.PRN`, and EP asks before replacing one.
+- **Number of copies:** 1 to 99, for a printer only.
+- **Pages:** All, This page (the one with the cursor), or From ... to. Typing a number in From or To chooses the last one. An empty From is
+  the first page, an empty To the last.
+- **Letters:** Plain ASCII works on every printer; letters it doesn't have are replaced, such as `é` by `e`. IBM PC keeps accented letters and lines, for printers
+  that have the IBM PC's letters. The bottom line says how many letters have a stand-in.
+- **Bold and underline:** Left out, or By backspace: the printer goes back and strikes bold letters twice, and `_` under underlined and italic ones. Daisywheels
+  and most dot-matrix printers can do that.
+
+All letters are as wide as on a typewriter, ten to an inch, so lines and pages can end elsewhere than on the screen. To see them as they will be,
+choose TTY in File > Printer Setup. Fonts, shading and pictures are left out. Esc stops a long document; no unfinished file is left.
+
+EP looks at the printer first. If it is off, off line or out of paper, a box says so, and Try Again goes on once that is mended. If the printer stops
+in the middle, EP waits and goes on where it was. A printer with its own memory still prints what it holds after Esc, so EP then offers to
+push out the paper. `Sent to LPT1` means that the printer took everything, not that it is on paper already.
+
+**Serial printers.** Before the first print to a COM port, a box asks how the printer talks. Later the button Serial Port changes it. Everything
+must be the same as on the printer; its switches or manual tell. If it isn't, wrong letters or nothing at all come out.
+
+- **Speed:** 300 to 19200 bits a second. **Data bits:** 8 or 7. **Parity:** None, Even or Odd. **Stop bits:** 1 or 2. EP proposes 9600, 8, None, 1.
+  IBM PC letters need 8 data bits.
+- **Printer says wait:** a printer is slower than the port, so it must be able to stop EP. By cable, EP sends only while the printer signals at both
+  DSR (it is on) and CTS (it takes letters). XON/XOFF needs no such wires: the printer sends a sign for "wait" and one for "go on".
+
+EP remembers this for each port in `ep.ini`, such as `com1 = 9600,8,None,1,By cable`. A serial port can't tell about paper. With XON/XOFF EP can't even
+tell whether the printer is on: what is sent to a printer that is off is lost. If a printer that asked to wait was switched off since, choose
+Send Anyway. If another program listens to the port, such as the driver of a serial mouse, EP asks before it uses it, and gives it back afterwards.
 
 ## 8. Formatting
 
@@ -355,8 +359,8 @@ Format > Section has these groups:
 | Footnotes | Place notes at: Foot of page or End of section |
 
 Increasing columns from one can fill in a half-inch gap automatically.
-Draft displays text in one long column; Layout view (Ctrl+L) shows the columns side by side.
-Numbering and footnote placement settings are saved; the screen does not demonstrate all their effects.
+The screen shows the text in one long column; Print Preview shows the columns side by side,
+and the footnotes in their places.
 
 Format > Margins has Paper (Letter, Legal, A4 or Custom), Width and Height.
 Changing Width or Height selects Custom. Margins are Top, Bottom, Left and Right, plus Gutter for binding
@@ -371,7 +375,7 @@ Changing an ordinary paragraph to running text initially selects all pages.
 Distance from edge is from the top for headers and bottom for footers. Align at chooses Left margin
 or Edge of paper. Distance belongs to the section. At least one page choice must be on.
 Draft leaves the source paragraphs in document order, marked H or F at the left.
-Layout view shows them on each page.
+Print Preview shows them on each page.
 Type something in the final empty paragraph before making it a header or footer.
 
 Format > Position describes a paragraph frame. Horizontal place offers Left, Center, Right, Inside,
@@ -380,7 +384,7 @@ Vertical place offers In line, Top, Center, Bottom or a measurement; its referen
 Paragraph width offers One column, Two columns, Between margins or Picture width, or a measurement.
 Distance from text reserves space around it. In line returns it to ordinary flow.
 Change a header or footer to Body text before positioning it.
-Draft keeps source order; Layout view (Ctrl+L) shows the frame in its place, with the text around it.
+The screen keeps source order; Print Preview shows the frame in its place, with the text around it.
 
 ## 9. Style sheets
 
@@ -439,7 +443,9 @@ Insert > Annotation works similarly, with Your mark (for example initials), Incl
 Include the time. Initially the mark is empty and both checks are off. Accepted choices are remembered
 for later annotations in this session. Annotations share numbering with footnotes.
 Inside an annotation, choose Leave Annotation. Double-clicking a note reference or its number at the
-note goes to the other end. Draft shows notes in its text flow.
+note goes to the other end. Draft shows the notes at the end of the text. In Print Preview, on paper and in PDF files a note stands at the
+foot of the page or column that has its number, or behind its section if Format > Section says so. A long one goes on in the next
+column or page.
 
 ### Files and bookmarks
 
@@ -460,7 +466,7 @@ Insert > Page Numbers edits the touched sections. Show at offers None, Top of pa
 Distance is from that edge. Align at offers Left margin, Center, Right margin and From left edge;
 the latter has a measurement field. Style offers decimal, upper/lower Roman and upper/lower letters.
 Start at accepts Continue or a number. Enabling a new number initially chooses Center.
-The numbers show in Layout view (Ctrl+L), not in Draft.
+The numbers show in Print Preview and on paper, not while you type.
 
 Insert > Picture selects a file and then offers Kind of picture, Width, Height and Keep proportions.
 A recognised file's dimensions supply proportions. Changing one dimension adjusts the other while
@@ -469,49 +475,23 @@ Kind choices are Capture, PCX, TIFF, Lotus PIC, HPGL, Postscript and print file.
 The document stores a link to the picture file. Keep that file available with the document.
 Draft shows a box and file name in the picture's place, rather than its artwork.
 
-### An index
+### Marks for an index and a table of contents
 
-1. Write a paragraph containing `apples`. Select that word.
-2. Choose Insert > Index Entry. Entry starts with the selected words. Leave Below main entry empty
-   and choose OK. A `.i.` mark records the index entry beside the text.
-3. Mark `pears` elsewhere in the same way. To group an entry, set Entry to `Fruit` and
-   Below main entry to `Pears`. This makes Pears a subentry of Fruit.
-4. Choose Insert > Index. Initially it puts the index At the end, with page numbers at the Right edge,
-   Indent each level at 0.2 inches and Capitalize main entries on. Choose OK.
-5. Edit your document, then choose Insert > Index again to replace the earlier generated index.
+This version makes the marks, but not the lists: on an 8088 a list for a long book would take a quarter of an hour. Open the document in Electric
+Platen or Word 5.5 on a faster PC to make them. A list that is in a document already stays as it is.
 
-Page number choices for an index are Right edge, Right, dotted and After a comma.
-Place offers At the cursor or At the end when making a new index.
-Mark words in the body text, outside generated lists and notes.
-If nothing is marked, the box tells you to use Index Entry first.
+1. Select a word, or put the cursor in it, and choose Insert > Index Entry. Entry starts with that word. Leave Below main entry empty
+   and choose OK. To make `Pears` a subentry of `Fruit`, set Entry to `Pears` and Below main entry to `Fruit`.
+2. Put the cursor in a heading and choose Insert > Heading. Leave This paragraph is at Main heading, or choose Levels 2 through 9, and choose OK.
+   Not in the contents takes the mark away. It marks a paragraph only; use character formatting or styles for its appearance.
 
-### A table of contents
-
-1. Write `Growing fruit` as its own paragraph. Put the cursor there and choose Insert > Heading.
-2. Leave This paragraph is at Main heading and choose OK.
-3. Write `Apples` in another paragraph. Use Heading again and choose Level 2.
-4. Put the cursor where you want the contents, then choose Insert > Table of Contents.
-5. Initially Page numbers is Right, dotted, Indent each level is 0.4 inches and Place is At the cursor.
-   Choose OK. The list includes the two headings and their page numbers, with Apples indented.
-6. After changing headings or pagination, run Table of Contents again to replace the generated list.
-
-Heading offers Not in the contents, Main heading and Levels 2 through 9.
-It marks a paragraph; use character formatting or styles separately for its appearance.
-Contents page numbers offer None, Right edge, Right, dotted and After a comma.
-
-The `.i.` and `.c.` marks are instructions stored with Hidden character formatting.
-They remain visible in the current Draft screen; you can see `.c.` before a marked heading. `.i.` records index words
-and subentries; `.c.` records contents headings and levels. They are not text to print.
-Use the boxes to make them rather than typing visible imitations. Generated lists have Hidden-formatted beginning
-and ending marks too; Draft shows these boundaries as text.
-Keep those boundaries if you want the command to find and update its earlier list.
-A generated list does not update itself as you type.
+The marks, `.i.` for index words and `.c.` for headings, are stored as hidden text. You can see them on the screen, but they aren't printed.
+Use the boxes to make them rather than typing them. The hidden lines around a finished list belong to it: keep them, so that it can be found
+and made anew.
 
 ## 11. Settings
 
-View > Printed Line Breaks breaks lines, in Draft and Layout view, where the chosen printer will break them.
-Letters still occupy one screen cell, so such lines can run into the margin. The choice is remembered as `printed_breaks`.
-TTY leaves the breaks unchanged. If memory is short, screen breaks stay in use.
+### Choices
 
 On DOS, `ep.ini` is beside EP.EXE. On Linux it is
 `$XDG_CONFIG_HOME/electric-platen/ep.ini`, or `~/.config/electric-platen/ep.ini` when XDG_CONFIG_HOME is unset.
@@ -521,7 +501,7 @@ Edit it while Electric Platen is closed. For example:
 # Skip the start-up screen and leave mouse handling to the terminal.
 splash_screen = off
 mouse = off
-printer = TTY
+printer = PDF
 ```
 
 View > Preferences edits screen choices without editing your document. Tab, Shift+Tab or Up/Down choose
@@ -530,8 +510,8 @@ Enter accepts, except when Colors or Cancel is selected. Esc cancels the checkbo
 
 Show All controls Tabs, Paragraph Marks, Spaces and Hidden Text together. Tabs show arrows, paragraph ends show ¶,
 and stored spaces show middle dots. These marks do not print or take extra room.
-Hidden Text starts on and is saved as `hidden_text` in `ep.ini`. Turn it off to leave hidden letters out of Draft and
-Layout; lines and pages then change. The cursor, Search and Replace skip the hidden text. Backspace and Delete
+Hidden Text starts on and is saved as `hidden_text` in `ep.ini`. Turn it off to leave hidden letters out;
+lines and pages then change. The cursor, Search and Replace skip the hidden text. Backspace and Delete
 leave it in place and remove the visible letter beyond it; deleting a selection includes its hidden text.
 Esc during a long hidden stretch stops the work and turns Hidden Text back on.
 Saving always keeps all text, and paper and Print Preview always omit hidden text regardless of this choice.
@@ -597,11 +577,11 @@ Saving also uses `EPSAVnnn.TMP` beside the destination. Preserve your document a
 
 ## 13. Not built yet
 
-The permanently grey commands are File > Print, and
-Utilities > Spelling.
-Their displayed shortcuts do not enable them.
-In both views pictures are boxes with their names; Print Preview and PDF files show them. Footnotes stand at the end of the text in both views, not at the foot
-of each page, including when Hidden Text is off. There is one document window.
+The permanently grey command is Utilities > Spelling.
+Its displayed shortcut does not enable it.
+File > Print prints plain text only, and reaches a printer only on DOS, through a parallel or serial port.
+On the screen pictures are boxes with their names; PDF files show them. Footnotes stand at the end of the text in Draft, so its page
+numbers can differ from those in Print Preview. There is one document window.
 
 ## 14. Keys and mouse actions
 
@@ -628,7 +608,6 @@ The marked menu and box letters are shown on screen; Alt+letter uses those short
 | Ctrl+D / Ctrl+K | Text | Toggle double underline / strikethrough |
 | Ctrl+F / F3 | Text | Search / find next |
 | Ctrl+G / F5 | Text | Go To |
-| Ctrl+L | Text | Change between Draft and Layout view |
 | Ctrl+H on DOS | Text | Replace |
 | Ctrl+N / Ctrl+O | Text | New / open |
 | Ctrl+S / Ctrl+Q | Text | Save / exit |

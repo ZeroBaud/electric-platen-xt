@@ -1,6 +1,5 @@
 /* Edit > Go To lives in its own DOS overlay; only its invocation stays resident. */
 #include "go_to.h"
-#include "layout_view.h"
 #include <string.h>
 
 static const char *const kinds[] = {"Page", "Section", "Footnote", "Annotation", "Bookmark", NULL};
@@ -63,13 +62,7 @@ void go_to_changed(void *context, BoxField *fields, int field) {
     strcpy(fields[1].value, kind == GO_BOOKMARK ? (draft->bookmark_count ? draft->names[0] : "") : "");
     draft->range[0] = 0;
     if (kind == GO_SECTION) largest = (uint32_t)window->editor->document.section_ends + 1;
-    if (kind == GO_PAGE && !window->layout && window->pages.is_settled) largest = window->pages.total;
-    /* With ordinary numbering the settled sheet count is also the largest displayed number. */
-    if (kind == GO_PAGE && window->layout && !window->editor->document.section_ends &&
-        !window->editor->document.final_section) {
-        Sheets *sheets = layout_sheets(window);
-        if (sheets_all_certain(sheets)) largest = sheets_known(sheets);
-    }
+    if (kind == GO_PAGE && window->pages.is_settled) largest = window->pages.total;
     if (largest && largest <= 65535UL) {
         strcpy(draft->range, "1 to ");
         add_digits(draft->range, (unsigned)largest);
@@ -114,7 +107,6 @@ const char *go_to_accept(void *context, BoxField *fields) {
     if (!found) return "That number was not found.";
     move_to(window, draft->place);
     if (draft->kind == GO_PAGE) {
-        if (window->layout) window->first_row = draft->layout_top;
         /* Keep the first line at the top instead of revealing its preceding space or paper edge. */
         window->is_scrolled = 1;
         window->first_column = 0;

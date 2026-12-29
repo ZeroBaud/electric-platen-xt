@@ -1,47 +1,30 @@
-/* Finds the marks for an index and a table of contents, and makes them. */
+/* Makes the marks for an index and a table of contents, and finds them. The lists themselves are made by Word or Electric Platen on a
+   faster PC; finished ones in a document stay as they are. */
 #include "codepage.h"
-#include "entry_parts.h"
+#include "edit_parts.h"
+#include "entries.h"
 #include "insert.h"
-#include "store.h"
 #include "utf8.h"
 #include <string.h>
 
 enum { INTRODUCER = 3 /* Letters in .i. and .c. */, SPECIAL_MARK_BYTE = 3, SPECIAL_MARK = 0x40 };
 
-const char *const list_markers[2][2] = {{".Begin Index.", ".End Index."}, {".Begin Table C.", ".End Table C."}};
+/* The words of an entry, while they are read. */
+typedef struct {
+    int has_letters;         /* In the level that is being read. */
+    unsigned level, levels;  /* The one being read, and how many there are until the last with words. */
+} EntryWords;
 
-/* ---- New text ---- */
-
-void text_begin(NewText *text) { memset(text, 0, sizeof *text); }
-
-/* Writes out what is waiting. All of it must lie side by side. */
-static void write_out(NewText *text) {
-    uint32_t place;
-    if (!text->used || text->has_failed) return;
-    place = store_add(text->bytes, text->used);
-    if (text->length == text->used) text->place = place;
-    if (place == NO_ROOM || place != text->place + text->length - text->used) text->has_failed = 1;
-    text->used = 0;
-}
-
-void text_add(NewText *text, uint8_t byte) {
-    text->bytes[text->used++] = byte;
-    ++text->length;
-    text->sum = text->sum * 31 + byte;
-    if (text->used == sizeof text->bytes) write_out(text);
-}
-
-void text_add_all(NewText *text, const char *bytes) { while (*bytes) text_add(text, (uint8_t)*bytes++); }
-
-int text_finish(NewText *text) {
-    write_out(text);
-    return !text->has_failed;
-}
+typedef struct {
+    uint32_t place, end;     /* Where the mark begins, and behind the last letter that belongs to it. */
+    unsigned depth;          /* Contents only: 0 for a main heading. */
+    unsigned levels;         /* With words; 0 if the entry is empty. */
+} Entry;
 
 /* ---- Reading marks ---- */
 
 /* 1 if the letter at a place is hidden text. */
-int is_hidden_at(TextReader *reader, uint32_t place) {
+static int is_hidden_at(TextReader *reader, uint32_t place) {
     size_t length;
     const uint8_t *bytes;
     if (place >= reader->document->length) return 0;
@@ -55,28 +38,16 @@ static int is_text_end(TextReader *reader, uint32_t place) {
     return byte < 0 || byte == LETTER_BREAK || byte == LETTER_COLUMN_BREAK || (byte == LETTER_CR && text_byte(reader, place + 1) == LETTER_LF);
 }
 
-/* Adds a letter to the words. Spaces before and behind them don't count. */
-static void add_letter(EntryWords *words, int byte) {
-    if (byte == LETTER_TAB || byte == LETTER_NEW_LINE) byte = ' ';
-    if (byte < ' ') return; /* A note's number or another field. */
-    if (byte == ' ') { words->spaces += words->has_letters; return; }
-    words->has_letters = 1;
-    if (words->text && words->level < DEEPEST_ENTRY) {
-        for (; words->spaces; --words->spaces) text_add(words->text, ' ');
-        text_add(words->text, (uint8_t)byte);
-    }
-    words->spaces = 0;
-}
+/* Notes a letter of the words. Spaces, a note's number and other fields don't count. */
+static void add_letter(EntryWords *words, int byte) { if (byte > ' ') words->has_letters = 1; }
 
 /* Ends a level of an entry. */
-static void end_level(EntryWords *words, int kind) {
+static void end_level(EntryWords *words) {
     if (words->level < DEEPEST_ENTRY) {
         if (words->has_letters) words->levels = words->level + 1;
-        if (words->text && kind == LIST_INDEX) text_add(words->text, 0);
         ++words->level;
     }
     words->has_letters = 0;
-    words->spaces = 0;
 }
 
 /* 1 if a hidden .i. or .c. begins at a place. */
@@ -94,12 +65,12 @@ static void add_seen_words(TextReader *reader, uint32_t *place, uint32_t end, En
     for (; *place < end; ++*place) if (!is_hidden_at(reader, *place)) add_letter(words, text_byte(reader, *place));
 }
 
-int read_entry(TextReader *reader, uint32_t place, int kind, NewText *text, Entry *entry) {
+/* Reads the mark that begins exactly at a place. Returns 0 if there is none. */
+static int read_entry(TextReader *reader, uint32_t place, int kind, Entry *entry) {
     EntryWords words;
     int is_quoted = 0, was_quoted = 0;
     if (!has_introducer(reader, place, kind)) return 0;
     memset(&words, 0, sizeof words);
-    words.text = text;
     entry->place = place;
     entry->depth = 0;
     place += INTRODUCER;
@@ -114,15 +85,15 @@ int read_entry(TextReader *reader, uint32_t place, int kind, NewText *text, Entr
         } else if (byte == ';') { ++place; break; }
         else if (byte == '"' && !was_quoted && !words.has_letters) is_quoted = was_quoted = 1;
         else if (byte == ':' && kind == LIST_INDEX) {
-            end_level(&words, kind);
+            end_level(&words);
             was_quoted = 0;
-        } else if (byte == '.' && kind == LIST_CONTENTS && read_entry(reader, place, LIST_INDEX, NULL, &inside)) {
+        } else if (byte == '.' && kind == LIST_CONTENTS && read_entry(reader, place, LIST_INDEX, &inside)) {
             add_seen_words(reader, &place, inside.end, &words);
             continue;
         } else add_letter(&words, byte);
         ++place;
     }
-    end_level(&words, kind);
+    end_level(&words);
     entry->end = place;
     entry->levels = words.levels;
     return 1;
@@ -146,72 +117,6 @@ static int next_hidden_dot(TextReader *reader, uint32_t *place, uint32_t end) {
         }
     }
     return 0;
-}
-
-/* ---- Finished lists ---- */
-
-/* 1 if a paragraph that starts at a place has just these words. */
-static int is_marker(TextReader *reader, uint32_t place, const char *words) {
-    if (!starts_paragraph(reader, place)) return 0;
-    for (; *words; ++words, ++place) if (text_byte(reader, place) != (uint8_t)*words) return 0;
-    return is_text_end(reader, place) && text_byte(reader, place) != LETTER_BREAK && text_byte(reader, place) != LETTER_COLUMN_BREAK;
-}
-
-/* Finds the finished lists of both kinds. */
-static void find_lists(TextReader *reader, ListPlace *lists) {
-    const uint32_t end = reader->document->length;
-    int has_start[2] = {0, 0}, kind;
-    uint32_t place = 0;
-    memset(lists, 0, 2 * sizeof *lists);
-    for (; next_hidden_dot(reader, &place, end); ++place)
-        for (kind = 0; kind < 2; ++kind) {
-            ListPlace *list = lists + kind;
-            if (list->is_there) continue;
-            if (is_marker(reader, place, list_markers[kind][0])) { /* The last one before an end: an older one lost its own. */
-                has_start[kind] = 1;
-                list->from = place;
-            } else if (has_start[kind] && is_marker(reader, place, list_markers[kind][1])) {
-                list->is_there = 1;
-                list->last_end = paragraph_end(reader, place);
-                list->to = paragraph_next(reader, place);
-            }
-        }
-}
-
-void walk_entries(EntryWalk *walk, const Document *document, int kind) {
-    memset(walk, 0, sizeof *walk);
-    reader_begin(&walk->reader, document, 0);
-    find_lists(&walk->reader, walk->lists);
-    walk->kind = kind;
-}
-
-int next_entry(EntryWalk *walk, NewText *text, Entry *entry) {
-    while (next_hidden_dot(&walk->reader, &walk->place, walk->reader.document->length)) {
-        int kind, is_in_list = 0;
-        for (kind = 0; kind < 2; ++kind) {
-            const ListPlace *list = walk->lists + kind;
-            if (!list->is_there || walk->place < list->from || walk->place >= list->to) continue;
-            walk->place = list->to;
-            is_in_list = 1;
-        }
-        if (is_in_list) continue;
-        if (!read_entry(&walk->reader, walk->place, walk->kind, NULL, entry)) { ++walk->place; continue; }
-        /* The words are only taken once it is known that there are some, so that an empty mark leaves nothing behind. */
-        if (entry->levels && text) read_entry(&walk->reader, entry->place, walk->kind, text, entry);
-        walk->place = entry->end;
-        if (entry->levels) return 1;
-    }
-    return 0;
-}
-
-uint32_t marked_entries(const Editor *editor, int kind, int *has_list) {
-    EntryWalk walk;
-    Entry entry;
-    uint32_t count = 0;
-    walk_entries(&walk, &editor->document, kind);
-    while (next_entry(&walk, NULL, &entry)) ++count;
-    if (has_list) *has_list = walk.lists[kind].is_there;
-    return count;
 }
 
 /* ---- Words ---- */
@@ -272,7 +177,7 @@ static const char *add_words(uint8_t *mark, size_t *length, const uint8_t *words
 static int heading_in(TextReader *reader, uint32_t start, Entry *heading) {
     const uint32_t end = paragraph_end(reader, start);
     uint32_t place = start;
-    for (; next_hidden_dot(reader, &place, end); ++place) if (read_entry(reader, place, LIST_CONTENTS, NULL, heading)) return 1;
+    for (; next_hidden_dot(reader, &place, end); ++place) if (read_entry(reader, place, LIST_CONTENTS, heading)) return 1;
     return 0;
 }
 
@@ -361,9 +266,9 @@ static int remove_heading(Editor *editor, uint32_t cursor, const Entry *heading,
         Entry inside;
         uint32_t until = place;
         reader_begin(&reader, &editor->document, place);
-        if (place > heading->place && read_entry(&reader, place, LIST_INDEX, NULL, &inside)) { place = inside.end; continue; }
+        if (place > heading->place && read_entry(&reader, place, LIST_INDEX, &inside)) { place = inside.end; continue; }
         while (until < end && is_hidden_at(&reader, until) &&
-               !(until > heading->place && text_byte(&reader, until) == '.' && read_entry(&reader, until, LIST_INDEX, NULL, &inside))) ++until;
+               !(until > heading->place && text_byte(&reader, until) == '.' && read_entry(&reader, until, LIST_INDEX, &inside))) ++until;
         if (until == place) { ++place; continue; }
         result = change_marks(editor, cursor, place, until, NULL, 0, steps);
         end -= until - place;
@@ -380,7 +285,7 @@ static int add_heading(Editor *editor, uint32_t cursor, uint32_t start, int leve
     uint32_t place;
     int has_words = 0, has_quote = 0, needs_quotes = 0, is_first = 1, result = EDIT_DONE;
     reader_begin(&reader, &editor->document, start);
-    while (read_entry(&reader, start, LIST_INDEX, NULL, &entry)) start = entry.end;
+    while (read_entry(&reader, start, LIST_INDEX, &entry)) start = entry.end;
     for (place = start; !is_text_end(&reader, place) || text_byte(&reader, place) == LETTER_COLUMN_BREAK; ++place) {
         const int byte = text_byte(&reader, place);
         if (byte < ' ' || is_hidden_at(&reader, place)) continue;

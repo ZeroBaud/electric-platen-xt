@@ -2,6 +2,7 @@
 #include "screen.h"
 #include "codepage.h"
 #include "dos16.h"
+#include "pc_speed.h"
 #include "memory.h"
 #include "properties.h"
 #include "mouse.h"
@@ -646,10 +647,18 @@ uint32_t screen_key(void)
     }
 }
 
+/* What it finds is only used to say how long something will take. */
+void screen_find_speed(void) { pc_speed = (uint8_t)(!dos_has_286() ? PC_IS_8088 : !dos_has_386() ? PC_IS_286 : PC_IS_FAST); }
+
 /* The BIOS counts its timer's interrupts. */
-int screen_is_slow(void) { return !dos_has_286(); }
 
 unsigned screen_ticks(void) { return PEEK_WORD(0x46c); }
+
+uint32_t screen_time(void) {
+    unsigned high, low;
+    do { high = PEEK_WORD(0x46e); low = PEEK_WORD(0x46c); } while (high != PEEK_WORD(0x46e)); /* It can count on in between. */
+    return (uint32_t)high << 16 | low;
+}
 
 /* Moves the letters behind the cursor aside in video memory. */
 int screen_insert(int behind, uint32_t letter) {
