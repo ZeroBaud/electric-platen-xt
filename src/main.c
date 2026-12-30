@@ -73,7 +73,7 @@ static const char *run(const char *program, const char *path) {
 
 /* Open Watcom's license asks for this in the program itself. NOTICE has the rest. */
 #ifdef __WATCOMC__
-static const char credits[] = "Electric Platen. Original author: ZeroBaud. GNU GPL version 3 or later.\n"
+static const char credits[] = "Electric-Platen-XT. Original author: ZeroBaud. GNU GPL version 3 or later.\n"
     "Contains parts of the Open Watcom run-time library, under the Sybase Open\n"
     "Watcom Public License 1.0. Their source code is available under that license\n"
     "at https://github.com/open-watcom/open-watcom-v2\n\n";

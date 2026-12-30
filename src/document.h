@@ -95,6 +95,8 @@ int text_byte(TextReader *reader, uint32_t place);
 /* The same for as many bytes as are at hand, at least one: faster for going through a text. They are good until the
    reader is used again, or anything else is read from a file. Returns NULL behind the end or after a disk error. */
 const uint8_t *text_run(TextReader *reader, uint32_t place, unsigned *count);
+/* Goes to the piece that holds a place: then `piece` is it, and `piece_start` its start. 0 behind the end or after a disk error. */
+int reader_go_to(TextReader *reader, uint32_t place);
 /* The formats stored for a place; `*until` (may be NULL) is how far the same one is known to go on. */
 unsigned letter_format_at(TextReader *reader, uint32_t place, uint32_t *until);
 unsigned paragraph_format_at(TextReader *reader, uint32_t place, uint32_t *until);

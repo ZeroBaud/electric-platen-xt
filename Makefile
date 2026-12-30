@@ -115,10 +115,14 @@ build/bin/dos/MEASURE.EXE: $(filter-out build/parts/dos/main.obj,$(DOS_OBJECTS))
 check:
 	tests/check.sh
 
+# The real EP.EXE in an emulator, compared with the build for Linux. Needs DOSBox-X.
+check-dos: all dos
+	python3 tests/dos_check.py
+
 clean:
 	rm -rf build
 
-.PHONY: all dos measure check clean
+.PHONY: all dos measure check check-dos clean
 
 # The screen's copy of the same code.
 build/parts/linux/screen_lines.o build/parts/dos/screen_lines.obj: src/paper_lines.c

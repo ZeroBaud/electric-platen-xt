@@ -93,6 +93,26 @@ int port_send(int port, int byte) {
 int screen_open(void) { return 1; }
 /* Leaves the simulated screen. */
 void screen_close(void) {}
+static struct { uint32_t letter; Colors colors; } kept[HEIGHT + 1][WIDTH]; /* What screen_keep() was asked to keep. */
+static int kept_height, kept_row, kept_column;
+static int put_back_count; /* So that a check can tell that the short way was taken. */
+/* Keeps the simulated screen, */
+int screen_keep(void) {
+    memcpy(kept, cells, sizeof cells);
+    kept_height = height;
+    kept_row = cursor_row;
+    kept_column = cursor_column;
+    return 1;
+}
+/* and puts it back. */
+int screen_put_back(void) {
+    if (kept_height != height) return 0;
+    memcpy(cells, kept, sizeof cells);
+    cursor_row = kept_row;
+    cursor_column = kept_column;
+    ++put_back_count;
+    return 1;
+}
 /* Keeps writes immediately visible to the checker. */
 void screen_show(void) {}
 /* Accept palette and mouse changes on the simulated screen. */
@@ -304,6 +324,20 @@ static void plan_box(int replaces) {
     box_keys[box_key_count++] = (uint32_t)letters[rand() % 6];
 }
 
+/* Gets ready what to press in a menu that was opened with Alt and a letter, the last key first: mostly things that change nothing, as
+   the window is then put back from its kept picture, and some that change the text behind that. */
+static uint32_t plan_menu(void) {
+    static const uint32_t plans[][6] = { /* The key that opens it, then the others from the last. */
+        {KEY_ALT + 'f', 27}, {27, 27}, {KEY_ALT + 'e', 27, KEY_DOWN, KEY_DOWN}, {KEY_ALT + 'v', 27, KEY_RIGHT, KEY_RIGHT, KEY_UP},
+        {KEY_ALT + 'o', 27, 'c'}, {KEY_ALT + 'o', 27, 'p'}, {KEY_ALT + 'o', 27, 9, KEY_DOWN, 'c'}, {KEY_ALT + 'o', 13, 'b', 'c'},
+        {KEY_ALT + 'o', 13, KEY_ALT + 'i', 'c'}, {KEY_ALT + 'e', 27, 27, 'u'} /* Undo can be grayed: then the menu is left. */, {KEY_ALT + 'h', 27, 'k'}, {KEY_F1, 27}};
+    const uint32_t *plan = plans[(size_t)rand() % (sizeof plans / sizeof *plans)];
+    int number;
+    box_key_count = 0;
+    for (number = 1; number < 6 && plan[number]; ++number) box_keys[box_key_count++] = plan[number];
+    return plan[0];
+}
+
 /* Verify raw stored text and the visible cursor before delivering the next scripted key. */
 static uint32_t hidden_script_key(void) {
     if (hidden_script == 3) {
@@ -373,6 +407,7 @@ uint32_t screen_key(void) {
         last_key = rand() % 4 ? random_key() : random_mouse();
         if (((last_key >= 'a' && last_key <= 'z') || last_key == ' ') && rand() % 2) typed_ahead = 1 + rand() % 14;
         if (last_key == 6 || last_key == KEY_CONTROL_BACKSPACE) plan_box(last_key != 6);
+        else if (rand() % 12 == 0) { typed_ahead = 0; last_key = plan_menu(); }
         if (last_key == KEY_F2 || last_key == KEY_F4) list_keys = 1 + rand() % 4;
         return last_key;
     }
@@ -826,7 +861,8 @@ int main(int argument_count, char **arguments) {
     formats_close();
     store_close();
     free(printed);
-    printf("%s: %ld keys, %d screens wrong, %d text checks wrong\n", arguments[1], keys_wanted, wrong, wrong_text);
+    printf("%s: %ld keys, %d screens wrong, %d text checks wrong, %d times put back\n", arguments[1], keys_wanted, wrong, wrong_text, put_back_count);
+    if (keys_wanted > 500 && !put_back_count) ++wrong; /* Then the short way was never checked. */
     return wrong || wrong_text || memory_in_use();
 }
 

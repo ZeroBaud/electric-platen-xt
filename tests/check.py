@@ -107,6 +107,30 @@ def damaged_file(work, number, path):
     run([work / 'resave', path, work / ('saved-damaged%d.DOC' % number)], allowed=(0, 1))
 
 
+def joined_runs(work, path):
+    """A Word file may keep neighbouring paragraphs of one format in one run. Then Save must still find each of them."""
+    data, joined = bytearray(Path(path).read_bytes()), 0
+    for page in range(int.from_bytes(data[18:20], 'little'), int.from_bytes(data[20:22], 'little')):
+        start, number = page * 128, 0
+        while number + 1 < data[start + 127]:
+            first, end = start + 4 + number * 6, start + 4 + data[start + 127] * 6
+            if data[first + 4:first + 6] == data[first + 10:first + 12]:
+                data[first:end] = data[first + 6:end] + bytes(6)  # The one behind it now begins where this one did.
+                data[start + 127] -= 1
+                joined += 1
+            else:
+                number += 1
+    if not joined:
+        raise RuntimeError('%s: no runs to join' % path)
+    name = Path(path).stem
+    changed, output, plain = (work / (kind + name + '.DOC') for kind in ('joined-', 'joined-saved-', 'joined-plain-'))
+    changed.write_bytes(data)
+    run([work / 'resave', changed, output])
+    run([work / 'resave', path, plain])
+    if output.read_bytes() != plain.read_bytes():
+        raise RuntimeError('%s: with %d runs joined it is saved differently' % (path, joined))
+
+
 def saved_sum(work, number, path, expected, renew):
     """Hash one resaved sample; known samples must continue to save successfully."""
     output = work / ('sum%d.DOC' % number)
@@ -356,6 +380,7 @@ def main():
             tasks.append((expect_same, (work / 'ready_check', [shutil.copy('printers/pdf.epf', work / 'ready')])))
             tasks += [(pdf, (work, 1000 + number, path, path in expected)) for number, path in enumerate(files)]
             tasks += [(plain_text, (work, number, path, path in expected)) for number, path in enumerate(files)]
+            tasks += [(joined_runs, (work, path)) for path in ('demos/HANDBOOK.DOC', 'demos/TERMPAPR.DOC', 'demos/NEWSLET.DOC')]
             tasks += [(saved_sum, (work, number, path, expected, options.new_sums)) for number, path in enumerate(files)]
             pairs = [('tests/samples/old-demos/HANDBOOK.DOC', 'tests/samples/old-demos/NEWSLET.DOC', '8'),
                      ('var/samples/word55/NEWS.DOC', 'var/samples/word55/OCTOBER.DOC', '32'),

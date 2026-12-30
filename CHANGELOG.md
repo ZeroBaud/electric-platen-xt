@@ -1,6 +1,24 @@
 # Changes
 
-Newest first. Each version has a tag, such as `v0.6.0`, except 0.4.2.
+Newest first. Electric-Platen-XT has its own version numbers, from 0.1.0 on.
+
+## 0.1.1 (2026-12-30)
+
+The first version of its own; there was no 0.1.0 to download. Split off from Electric Platen after 0.6.4, for PCs with an 8088 or 8086.
+
+- Left out, because such a PC is too slow for it: Layout view, drawn pages in Print Preview, and making an index or a table of contents.
+  Marking entries stays, and so do lists that are in a document already.
+- File > Print prints plain text to a parallel or serial port, or to a file.
+- Footnotes stand at the foot of their page in Print Preview, on paper and in PDF files.
+- Save as PDF says first how long it will take, and shows how far it is.
+- Documents open faster when PDF is the chosen printer.
+- Menus and boxes open and close much faster.
+- Counting pages, Word Count, saving and moving through a document are faster.
+- New example documents.
+
+# Changes of Electric Platen before the split
+
+Their tags, such as `v0.6.0`, are in [its repository](https://github.com/ZeroBaud/electric-platen). 0.4.2 has none.
 
 ## 0.6.4 (2026-12-28)
 

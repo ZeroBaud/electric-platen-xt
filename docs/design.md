@@ -161,6 +161,10 @@ Each file begins with a comment that says more.
 
 - **The look** is Word 5.5's: menu bar, ribbon, ruler, the document in a window with scroll bars, a status bar and a line of help.
   All but the document can be hidden. Commands that aren't built yet are grey in the menus.
+- **Menus and boxes cover the window, which isn't drawn anew for them.** Before a key that may open one, `window.c` keeps a picture of the
+  screen (`screen_keep()`, 4 KB). Afterwards `window_uncover()` puts it back, but only if all in `WindowState` is as it was: text, cursor,
+  selection, style sheet, colors and view. Whatever else comes to decide the window's looks must be added there. Without memory for the
+  picture, or after a change, everything is drawn as usual. What a menu asks before it opens must not need a part that is loaded from the disk.
 - **Everything can be done with the keyboard.** The mouse is an addition, and can be switched off to leave it to the terminal.
 - **One view.** Draft shows one long column at the section's width. Columns, frames, headers and footers show in their places in Print Preview.
 - **Cells.** A letter takes one cell, a tenth of an inch wide and a sixth high. A larger letter doesn't show larger there, but

@@ -555,9 +555,60 @@ static void find_rows(Window *window) {
 
 static void follow_letters(Window *window);
 
+/* Notes what decides how the window looks. */
+static void note_state(const Window *window, WindowState *state) {
+    const Editor *editor = window->editor;
+    int use;
+    memset(state, 0, sizeof *state); /* As the states are compared byte by byte. */
+    state->cursor = window->cursor;
+    state->anchor = window->anchor;
+    state->top = window->top;
+    state->length = editor->document.length;
+    state->main_end = editor->document.main_end;
+    state->done = editor->done;
+    state->redo = editor->redo;
+    state->last_state = editor->last_state;
+    state->changed_from = editor->changed_from;
+    state->unchanged_behind = editor->unchanged_behind;
+    for (use = 0; use < COLOR_USES; ++use) state->colors = state->colors * 31 + color_for(use);
+    state->link_count = editor->document.link_count;
+    state->sheet = editor->document.shown_sheet;
+    state->top_part = window->top_part;
+    state->is_selecting = window->is_selecting;
+    state->is_scrolled = window->is_scrolled;
+    state->first_column = window->first_column;
+    screen_size(&state->height, &state->width);
+    state->has_ribbon = window->has_ribbon;
+    state->has_ruler = window->has_ruler;
+    state->has_status_bar = window->has_status_bar;
+    state->view = view_settings;
+}
+
+/* Keeps a picture of the window, which must be on the screen complete and with nothing over it. */
+static void keep_picture(Window *window) {
+    window->has_picture = 0;
+    if (!view_settings.message_bar && window->shown_message_length) return; /* That message is only to be seen once. */
+    if (!screen_keep()) return;
+    note_state(window, &window->pictured);
+    window->has_picture = window->pictured.height == window->height && window->pictured.width == window->width;
+}
+
+int window_uncover(Window *window) {
+    WindowState state;
+    if (!window->has_picture || window->needs_layout) return 0;
+    note_state(window, &state);
+    if (memcmp(&state, &window->pictured, sizeof state) != 0 || !screen_put_back()) return 0;
+    /* The picture can have an old message, so the next drawing writes the whole row. */
+    memset(window->shown_message, 0, sizeof window->shown_message);
+    if (window->shown_message_length) window->shown_message_length = (size_t)window->width;
+    screen_show();
+    return 1;
+}
+
 /* Puts everything on the screen, and the cursor in its place. */
 static void draw_window(Window *window) {
     int column, place, row;
+    window->has_picture = 0;
     if (window->is_undrawn) follow_letters(window);
     if (!view_settings.hidden_text) hidden_follow_cursor(window);
     follow_section(window);
@@ -588,6 +639,7 @@ static int arrange_window(Window *window) {
     Window placed = *window;
     Row *rows;
     int number;
+    window->has_picture = 0;
     place_bars(&placed);
     rows = memory_resize(window->rows, ((size_t)placed.row_count + 1) * sizeof *rows);
     if (!rows) return 0;
@@ -617,7 +669,15 @@ static int resize_window(Window *window) {
 }
 
 void redraw_all(void *context) {
-    if (resize_window(context)) draw_window(context);
+    if (window_uncover(context)) return;
+    if (!resize_window(context)) return;
+    draw_window(context);
+    keep_picture(context); /* More boxes may come. */
+}
+
+/* Puts the window back after a box. If something changed, the next drawing does it. */
+static void leave_box(Window *window) {
+    if (!window_uncover(window) && !resize_window(window)) forget_rows(window);
 }
 
 Backdrop window_backdrop(Window *window) {
@@ -1069,7 +1129,7 @@ static void use_font_list(Window *window, int property) {
     font_label(name, values[FONT_NUMBER]);
     explain(window, font_list_run(&backdrop, window->editor, window->cursor, from, to, property,
                                   window->has_ribbon ? window->ribbon_row : 1, ribbon_font_width(window, name)));
-    if (!resize_window(window)) forget_rows(window);
+    leave_box(window);
 }
 
 /* Restores Draft line breaks and restarts the window after choosing a printer. */
@@ -1118,7 +1178,7 @@ static uint32_t use_command(Window *window, int command) {
     if (command == COMMAND_FONT || command == COMMAND_FONT_SIZE) use_font_list(window, command == COMMAND_FONT ? FONT_NUMBER : SIZE_HALF_POINTS);
     if (command >= COMMAND_SEARCH && command <= COMMAND_REPLACE) {
         search_command(window, command);
-        if (command != COMMAND_FIND_NEXT && !resize_window(window)) forget_rows(window); /* The box is still on the screen. */
+        if (command != COMMAND_FIND_NEXT) leave_box(window); /* It is still on the screen. */
     }
     if (command == COMMAND_GO_TO) { go_to_command(window); redraw_all(window); }
     if (command == COMMAND_PRINTER_SETUP) use_printer_box(window);
@@ -1127,7 +1187,7 @@ static uint32_t use_command(Window *window, int command) {
     if (command == COMMAND_WORD_COUNT) word_count_command(window);
     if (command == COMMAND_PREVIEW) {
         preview_command(window);
-        if (!resize_window(window)) forget_rows(window);
+        leave_box(window);
     }
     if (command >= COMMAND_BREAK && command <= COMMAND_HEADING) insert_command(window, command);
     if (command == COMMAND_RULER_TABS) set_ruler_tabs(window, from, to);
@@ -1138,7 +1198,7 @@ static uint32_t use_command(Window *window, int command) {
     }
     if (command == COMMAND_CHARACTER || command == COMMAND_PARAGRAPH || (command >= COMMAND_TABS && command <= COMMAND_POSITION)) {
         if (command != COMMAND_RULER_TABS) use_format_box(window, command, from, to);
-        if (!resize_window(window)) forget_rows(window);
+        leave_box(window);
     }
     return keys[command];
 }
@@ -1146,14 +1206,16 @@ static uint32_t use_command(Window *window, int command) {
 /* Opens the menus. Returns the key that does the same as the chosen command, or KEY_NONE. */
 static uint32_t use_menu(Window *window, uint32_t key) {
     int usable[COMMANDS], command;
-    const int note = note_around(window->editor, window->cursor);
+    /* Only asked where it can be: on DOS the answer has to be loaded from the disk, and the menu would wait for it. */
+    const Document *document = &window->editor->document;
+    const int note = window->cursor >= document->main_end && document_has_notes(document) ? note_around(window->editor, window->cursor) : NOT_IN_NOTE;
     uint32_t from, to;
     for (command = 0; command < COMMANDS; ++command) usable[command] = command != COMMAND_NONE;
     usable[COMMAND_CUT] = usable[COMMAND_COPY] = selection_range(window, &from, &to);
     usable[COMMAND_UNDO] = window->editor->done != NO_CHANGE;
     usable[COMMAND_REDO] = window->editor->redo != NO_CHANGE;
     usable[COMMAND_PASTE] = edit_can_paste();
-    usable[COMMAND_FIND_NEXT] = search_is_ready(window);
+    usable[COMMAND_FIND_NEXT] = window->can_find_again;
     usable[COMMAND_SELECT_ALL] = window->editor->document.length > 0;
     usable[COMMAND_RULER] += window->has_ruler;
     usable[COMMAND_RIBBON] += window->has_ribbon;
@@ -1206,6 +1268,13 @@ static int use_key(Window *window, uint32_t key) {
         edit_cursor_moved(window->editor);
     } else type_key(window, key);
     return 1;
+}
+
+/* 1 if a key may open a menu or box over the window: not letters, and not those that only move the cursor. */
+static int may_cover(uint32_t key) {
+    if (key == KEY_MOUSE) return mouse.kind == MOUSE_PRESS;
+    if (key < 32) return key != 8 && key != 9 && key != 13;
+    return key >= KEY_UP && key != KEY_DELETE && key != KEY_RESIZED && !is_cursor_key(key);
 }
 
 enum { QUIET_TENTHS = 10 }; /* While keys follow each other within this time, no pages are counted: on a slow PC each key would have to wait. */
@@ -1290,8 +1359,9 @@ void window_run(Editor *editor, const char *path, const char *message) {
         } else key = screen_key();
         window->has_keys = 1;
         if (window->is_undrawn && (key < 32 || key >= 0x110000 || key == 127)) draw_window(window); /* Other keys need the lines. */
-        window->message = NULL;
         screen_size(&height, &width);
+        if (may_cover(key) && height == window->height && width == window->width) keep_picture(window);
+        window->message = NULL;
         if ((height != window->height || width != window->width) && !resize_window(window)) window->message = "The screen is too small.";
         if (!use_key(window, key) && may_close(window)) break;
     }

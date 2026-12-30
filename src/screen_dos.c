@@ -16,6 +16,8 @@ static unsigned long video_address;
 static int screen_rows, screen_columns, active_page, monochrome;
 static int enhanced_video, vga_video, enhanced_keyboard;
 static int cursor_visible, cursor_row, cursor_column;
+static uint16_t *kept_screen; /* For screen_put_back(), or NULL. Given back when memory is short. */
+static int kept_visible, kept_row, kept_column;
 static unsigned char saved_mode_control, saved_attribute_index, saved_attribute_mode;
 static unsigned short saved_cursor_shape, saved_cursor_place;
 
@@ -77,25 +79,35 @@ void screen_use_mouse(int wanted) {
 
 static int alt_held, alt_alone, alt_tapped; /* Alt is down; no other key came since; it was let go alone. */
 
+/* What the mouse driver answers. It is asked after every few lines while pages are counted, and the library's intr() is slow. */
+typedef struct { unsigned bx, cx, dx; } MouseAnswer;
+static void mouse_ask(unsigned function, unsigned value, MouseAnswer __far *answer);
+#pragma aux mouse_ask = \
+    "push es" "push di" "push ds" "push bp" \
+    "int 33h" \
+    "pop bp" "pop ds" "pop di" "pop es" \
+    "mov es:[di],bx" "mov es:[di+2],cx" "mov es:[di+4],dx" \
+    parm [ax] [bx] [es di] modify [ax bx cx dx si];
+
 /* Looks whether the mouse did something, and notes it in `next_event`. The driver counts presses and releases, so a quick click
    isn't lost while the program is drawing. */
 static int mouse_waiting(void) {
-    union REGPACK registers, clicks;
+    MouseAnswer now, clicks;
     int row, column, wheel;
     if (!has_mouse || event_ready) return event_ready;
-    mouse_call(&registers, 3, 0);
-    row = registers.x.dx >> 3;
-    column = registers.x.cx >> 3;
-    wheel = has_wheel ? (signed char)registers.h.bh : 0;
+    mouse_ask(3, 0, &now);
+    row = now.dx >> 3;
+    column = now.cx >> 3;
+    wheel = has_wheel ? (signed char)(now.bx >> 8) : 0;
     if (pointer_hidden && (mouse_in_use || row != hidden_row || column != hidden_column)) {
-        mouse_call(&clicks, 1, 0);
+        mouse_ask(1, 0, &clicks);
         pointer_hidden = 0;
     }
-    mouse_call(&clicks, button_held ? 6 : 5, 0);
+    mouse_ask(button_held ? 6 : 5, 0, &clicks);
     next_event.button = 1;
-    if (clicks.x.bx || (button_held && !(registers.x.bx & 1))) {
+    if (clicks.bx || (button_held && !(now.bx & 1))) {
         next_event.kind = button_held ? MOUSE_RELEASE : MOUSE_PRESS;
-        if (clicks.x.bx) { row = clicks.x.dx >> 3; column = clicks.x.cx >> 3; }
+        if (clicks.bx) { row = clicks.dx >> 3; column = clicks.cx >> 3; }
         button_held = !button_held;
     } else if (button_held && (row != next_event.row || column != next_event.column)) next_event.kind = MOUSE_MOVE;
     else if (wheel) {
@@ -134,6 +146,43 @@ static void wait_for_pause(void);
 /* Copies letters with their colors to the card. */
 static void copy_cells(uint16_t __far *to, const uint16_t __far *from, unsigned count);
 #pragma aux copy_cells = "push ds" "mov ds,dx" "cld" "rep movsw" "pop ds" parm [es di] [dx si] [cx] modify [cx si di];
+
+/* Writes the same letter many times. */
+static void fill_cells(uint16_t __far *to, unsigned cell, unsigned count);
+#pragma aux fill_cells = "cld" "rep stosw" parm [es di] [ax] [cx] modify [cx di];
+
+/* Writes letters below 80h in one color, up to the first other one. Returns how many are left, with that one. */
+static unsigned write_letters(uint16_t __far *to, const uint8_t __far *from, unsigned count, unsigned char attribute);
+#pragma aux write_letters = \
+    "push ds" "mov ds,dx" "cld" \
+    "jcxz finished" \
+    "next: lodsb" \
+    "test al,al" \
+    "js finished" \
+    "stosw" \
+    "loop next" \
+    "finished: pop ds" \
+    parm [es di] [dx si] [cx] [ah] value [cx] modify [ax di si];
+
+/* How many of the cells at the end of two rows are left from the first one that differs: 0 if they are alike. */
+static unsigned cells_from_difference(const uint16_t __far *one, const uint16_t __far *other, unsigned count);
+#pragma aux cells_from_difference = \
+    "push ds" "mov ds,dx" "cld" \
+    "repe cmpsw" \
+    "je alike" \
+    "inc cx" \
+    "alike: pop ds" \
+    parm [dx si] [es di] [cx] value [cx] modify [si di];
+
+/* The same from the other end: how many cells there are up to the last one that differs. Both places are of the last cell. */
+static unsigned cells_to_difference(const uint16_t __far *one, const uint16_t __far *other, unsigned count);
+#pragma aux cells_to_difference = \
+    "push ds" "mov ds,dx" "std" \
+    "repe cmpsw" \
+    "je alike" \
+    "inc cx" \
+    "alike: cld" "pop ds" \
+    parm [dx si] [es di] [cx] value [cx] modify [si di];
 
 /* The place of a letter where the program draws: on the card, or in the copy. */
 static uint16_t __far *cell_place(int row, int column) {
@@ -339,7 +388,8 @@ void screen_close(void)
     video_call(0x0200, (unsigned short)(active_page << 8), 0, saved_cursor_place);
     memory_free(saved_picture);
     memory_free(screen_copy);
-    saved_picture = screen_copy = NULL;
+    memory_free(kept_screen);
+    saved_picture = screen_copy = kept_screen = NULL;
 }
 
 /* Return the geometry found in the BIOS data area. */
@@ -418,15 +468,23 @@ void screen_write(int row, int column, const char *text, size_t length, Colors c
 /* The PC's own letters are code page 437, so most bytes go to the screen as they are. */
 void screen_bytes(int row, int column, const uint8_t *bytes, unsigned count, int code_page, Colors colors) {
     uint16_t __far *cell;
-    unsigned attribute;
+    unsigned char attribute;
     if (!saved_picture || row < 0 || row >= screen_rows || column < 0 || column >= screen_columns) return;
     if (count > (unsigned)(screen_columns - column)) count = (unsigned)(screen_columns - column);
     POINTER_AWAY();
-    attribute = (unsigned)video_colors(colors) << 8;
+    attribute = (unsigned char)video_colors(colors);
     cell = cell_place(row, column);
     if (count) note_changed(row, column, column + (int)count);
-    for (; count; --count, ++bytes, ++cell)
-        *cell = (uint16_t)(attribute | (code_page == 437 || *bytes < 128 ? *bytes : video_byte(letter_from_byte(*bytes, code_page))));
+    while (count) {
+        const unsigned left = write_letters(cell, bytes, count, attribute);
+        cell += count - left;
+        bytes += count - left;
+        count = left;
+        if (!count) break;
+        *cell++ = (uint16_t)((unsigned)attribute << 8 | (code_page == 437 ? *bytes : video_byte(letter_from_byte(*bytes, code_page))));
+        ++bytes;
+        --count;
+    }
 }
 
 /* Clip a horizontal run, translating its repeated letter just once. */
@@ -444,7 +502,7 @@ void screen_fill(int row, int column, int count, uint32_t letter, Colors colors)
     cell = (unsigned short)(video_byte(letter) | (unsigned)video_colors(colors) << 8);
     place = cell_place(row, column);
     note_changed(row, column, column + count);
-    while (count-- > 0) *place++ = cell;
+    fill_cells(place, cell, (unsigned)count);
 }
 
 /* Puts a pattern in the spaces. */
@@ -494,6 +552,48 @@ void screen_cursor(int row, int column)
     }
     if (cursor_visible != 1) video_call(0x0100, 0, saved_cursor_shape & ~0x2000, 0);
     cursor_visible = 1;
+}
+
+/* Gives the kept picture back when memory is short: the window can be drawn anew. Returns 0 if there was none. */
+static int give_back_picture(void) {
+    if (!kept_screen) return 0;
+    memory_free(kept_screen);
+    kept_screen = NULL;
+    return 1;
+}
+
+int screen_keep(void) {
+    const unsigned cells = (unsigned)screen_rows * (unsigned)screen_columns;
+    if (!saved_picture) return 0;
+    if (!kept_screen) kept_screen = memory_resize(NULL, (size_t)cells * 2);
+    memory_short = give_back_picture;
+    if (!kept_screen) return 0;
+    POINTER_AWAY();
+    copy_cells(kept_screen, cell_place(0, 0), cells);
+    kept_visible = cursor_visible;
+    kept_row = cursor_row;
+    kept_column = cursor_column;
+    return 1;
+}
+
+int screen_put_back(void) {
+    const unsigned columns = (unsigned)screen_columns;
+    int row;
+    if (!saved_picture || !kept_screen) return 0;
+    POINTER_AWAY();
+    if (!screen_copy) copy_cells(cell_place(0, 0), kept_screen, (unsigned)screen_rows * columns);
+    else for (row = 0; row < screen_rows; ++row) { /* The card is slow to reach, so it only gets what differs. */
+        uint16_t __far *shown = cell_place(row, 0);
+        const uint16_t __far *kept = (const uint16_t __far *)kept_screen + (unsigned)row * columns;
+        const unsigned left = cells_from_difference(kept, shown, columns), from = columns - left;
+        unsigned count;
+        if (!left) continue;
+        count = cells_to_difference(kept + columns - 1, shown + columns - 1, left);
+        copy_cells(shown + from, kept + from, count);
+        note_changed(row, (int)from, (int)(from + count));
+    }
+    screen_cursor(kept_visible > 0 ? kept_row : -1, kept_column);
+    return 1;
 }
 
 /* Only with IBM's first color card is there something to do: with others all is on the screen already. */

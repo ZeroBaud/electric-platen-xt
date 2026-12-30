@@ -1,6 +1,7 @@
 #ifndef EP_WORD_PARTS_H
 #define EP_WORD_PARTS_H
 /* What the files that read and write Word documents share. Not for the rest of the program. */
+#include "small_math.h"
 #include "document.h"
 
 /* A Word file is made of 128-byte pages: a header page, the text, letter formats, paragraph formats,
@@ -41,10 +42,7 @@ enum { SUMMARY_VALUES = 9, SUMMARY_HEADING = 20 };
 /* Word gives 102 as the length of a positioned paragraph's format, but stores 108 bytes. */
 enum { POSITIONED_LENGTH = 102, POSITIONED_SIZE = 108 };
 
-/* Reads a little-endian word. */
-static inline unsigned number16(const uint8_t *bytes) { return bytes[0] | (unsigned)bytes[1] << 8; }
-/* Reads a little-endian file place. */
-static inline uint32_t number32(const uint8_t *bytes) { return number16(bytes) | (uint32_t)number16(bytes + 2) << 16; }
+/* number16() and number32() read them: see small_math.h. */
 /* Stores a little-endian word. */
 static inline void put16(uint8_t *bytes, unsigned value) {
     bytes[0] = (uint8_t)value;

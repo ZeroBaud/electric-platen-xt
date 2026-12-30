@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 enum { STEPS = 20000 };
 static uint32_t random_state;
@@ -441,6 +442,36 @@ static const char *random_step(void) {
     return result == EDIT_NO_ROOM ? "edit ran out of room" : result < 0 && result != EDIT_BLOCKED ? "unexpected refusal" : NULL;
 }
 
+/* 1 if two files are the same, byte for byte. */
+static int same_files(const char *name, const char *other) {
+    FILE *files[2];
+    int byte, is_same;
+    files[0] = fopen(name, "rb");
+    files[1] = fopen(other, "rb");
+    is_same = files[0] && files[1];
+    if (is_same) do is_same = (byte = getc(files[0])) == getc(files[1]); while (is_same && byte != EOF);
+    if (files[0]) fclose(files[0]);
+    if (files[1]) fclose(files[1]);
+    return is_same;
+}
+
+/* Saves a document the quick way and the ordinary way: both files must be the same. */
+static const char *save_both_ways(const Document *document) {
+    const char *folder = getenv("TMPDIR"), *problems[2], *problem = NULL;
+    char names[2][300];
+    int saved[2], way;
+    for (way = 0; way < 2; ++way) {
+        snprintf(names[way], sizeof names[way], "%s/epboth%ld-%d.DOC", folder ? folder : "/tmp", (long)getpid(), way);
+        word_save_plainly = (uint8_t)way;
+        saved[way] = word_save(document, names[way], 0, &problems[way]);
+    }
+    word_save_plainly = 0;
+    if (saved[0] != saved[1] || (!saved[0] && strcmp(problems[0], problems[1]))) problem = "only one way of saving works";
+    else if (saved[0] && !same_files(names[0], names[1])) problem = "the two ways of saving differ";
+    for (way = 0; way < 2; ++way) remove(names[way]);
+    return problem;
+}
+
 /* One step on a full disk. */
 static const char *refused_step(void) {
     uint32_t sums[2];
@@ -498,6 +529,9 @@ int main(int count, char **arguments) {
     for (step = 0; step < (disk_is_full ? STEPS / 5 : STEPS) && !problem; ++step) {
         problem = disk_is_full ? refused_step() : random_step();
         if (!problem && step % 20 == 0) for (which = 0; which < 2 && !problem; ++which) problem = check(&editors[which].document, cursors[which]);
+        /* Often at first, while most of the text is still that of the file. */
+        if (!problem && !disk_is_full && (step % 500 == 0 || (step < 200 && step % 10 == 0)))
+            for (which = 0; which < 2 && !problem; ++which) problem = save_both_ways(&editors[which].document);
     }
     if (problem) printf("step %d: ", step);
     for (which = 0; which < 2 && !problem && !disk_is_full; ++which) problem = round_trip(which, sums[which]);

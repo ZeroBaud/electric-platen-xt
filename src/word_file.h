@@ -12,4 +12,5 @@ int word_open(Document *document, const char *path, const char **problem);
    becomes .BAK if `keep_old`. The open files stay readable, so undo still works. Refuses if something would be lost,
    also when that only shows while writing. On failure returns 0, with the old file as it was. */
 int word_save(const Document *document, const char *path, int keep_old, const char **problem);
+extern uint8_t word_save_plainly; /* 1 if all paragraphs are looked for in the text. Only for the checks: the file is the same. */
 #endif

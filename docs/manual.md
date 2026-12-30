@@ -4,7 +4,7 @@
 
 Electric-Platen-XT is Electric Platen for the oldest PCs, those with an 8088 or 8086. It is called Electric Platen below.
 It edits one document at a time. It reads and writes Word for DOS documents and plain text.
-This manual describes version 0.6.4.
+This manual describes version 0.1.1.
 
 On DOS, use EP.EXE on any PC from the 8088 on, with at least 384 KB of memory. A mouse driver is optional.
 It works with VGA, EGA, CGA, MDA and Hercules cards. On MDA and Hercules, which have no colors, shortcut
@@ -81,7 +81,7 @@ The status bar shows page, line, column, paragraph style and printer font descri
 The bottom line explains a command or reports what happened. Read it when a command seems to do nothing.
 View > Ruler adds a ruler above the text. View > Ribbon and Status Bar hide or show those bars.
 These choices are remembered. Their defaults are ribbon and status on, ruler off.
-View > Preferences controls the other screen details. Help > About Electric Platen
+View > Preferences controls the other screen details. Help > About Electric-Platen-XT
 shows the start-up screen's typewriter and credits until a key or click.
 
 ## 4. Menus, boxes and lists

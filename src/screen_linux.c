@@ -42,6 +42,8 @@ enum { SHADES = 11 };
 static SCREEN *terminal;
 static struct termios first_modes; /* The terminal's, before curses changed them. */
 static int has_first_modes, mouse_is_used;
+static WINDOW *kept_screen; /* For screen_put_back(), or NULL. */
+static int cursor_row = -1, cursor_column, kept_row, kept_column; /* Row -1: hidden. */
 static int opened, saved_cursor = ERR, color_count, show_wanted;
 static uint8_t made_shades[SHADES][16];
 /* PC color order differs from the terminal's ANSI order. */
@@ -212,6 +214,8 @@ void screen_close(void)
     if (!opened) return;
     screen_use_mouse(0);
     if (saved_cursor != ERR) curs_set(saved_cursor);
+    if (kept_screen) delwin(kept_screen);
+    kept_screen = NULL;
     endwin();
     delscreen(terminal);
     terminal = NULL;
@@ -369,10 +373,31 @@ void screen_cursor(int row, int column)
     int rows, columns;
     screen_size(&rows, &columns);
     if (!opened) return;
-    if (row < 0) { curs_set(0); return; }
+    if (row < 0) { curs_set(0); cursor_row = -1; return; }
     if (row >= rows || column < 0 || column >= columns) return;
+    cursor_row = row;
+    cursor_column = column;
     move(row, column);
     curs_set(1);
+}
+
+int screen_keep(void) {
+    if (!opened) return 0;
+    if (kept_screen) delwin(kept_screen);
+    kept_screen = dupwin(stdscr);
+    kept_row = cursor_row;
+    kept_column = cursor_column;
+    return kept_screen != NULL;
+}
+
+int screen_put_back(void) {
+    int rows, columns, kept_rows, kept_columns;
+    if (!opened || !kept_screen) return 0;
+    screen_size(&rows, &columns);
+    getmaxyx(kept_screen, kept_rows, kept_columns);
+    if (rows != kept_rows || columns != kept_columns || overwrite(kept_screen, stdscr) == ERR) return 0;
+    screen_cursor(kept_row, kept_column);
+    return 1;
 }
 
 /* Commit curses' pending changes to the terminal. */

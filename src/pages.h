@@ -12,8 +12,20 @@ typedef struct {
     uint16_t page, used; /* The page reached until there, from 1, and how many of its rows are used. */
 } PagePoint;
 
+/* What counting rows needs to know of a line that was looked at ahead. */
+typedef struct {
+    uint32_t start, next;
+    int above, below;    /* Its rows above and below the text. */
+    uint8_t keeps, last, final, break_kind, has_notes_rule; /* As in TextLine. */
+} LineAhead;
+
 typedef struct {
     LineBreaker breaker, look_ahead; /* The second is for paragraphs that must stay together. */
+    /* The lines that it found last: each row of such paragraphs asks for all that follow. In the same memory as the points, or
+       NULL. They are forgotten whenever lines may break elsewhere. */
+    LineAhead *ahead;
+    uint16_t *ahead_starts;          /* The lower halves of their starts: quick to search. */
+    unsigned ahead_count, ahead_next; /* How many there are, and which one is replaced next. */
     uint32_t length;                 /* Of the text these numbers are for. */
     size_t link_count;
     unsigned section_ends;

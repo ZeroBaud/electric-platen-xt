@@ -1,6 +1,8 @@
 /* Counts pages, as described in pages.h. */
 #include "pages.h"
 #include "memory.h"
+#include "scan.h"
+#include "store.h"
 #include <string.h>
 
 enum { MOST_POINTS = 512, FIRST_SPACING = 16 }; /* The list takes 4 KB. */
@@ -9,6 +11,8 @@ enum { MOST_AHEAD = 60, NEAR_AHEAD = 4000 };
 enum { FAR_BACK = 8000 };      /* A paragraph that starts further back is longer than a page. */
 enum { READ_AHEAD = 400 };     /* Where a line ends depends on no more letters than this behind its start. */
 enum { MOST_KEPT = 600 };      /* Paragraphs in a row that stay together. */
+enum { LINES_AHEAD = 64, FEW_LINES_AHEAD = 16 }; /* More than a usual page has: about 1 KB. Fewer when there is little memory. */
+static unsigned lines_ahead;
 enum { ODD_PAGE = 3, EVEN_PAGE = 4 };
 #define NOT_NEAR 0xFFFFFFFFul
 #define NEVER 0xFFFFFFFFul
@@ -40,18 +44,27 @@ static void forget_long_pages(Pages *pages) {
     pages->is_unsure = 0;
 }
 
+/* Forgets the lines looked at ahead. */
+static void forget_ahead(Pages *pages) { pages->ahead_count = pages->ahead_next = 0; }
+
 /* Begins breaking lines, with the right room for page numbers. */
 static void begin_breakers(Pages *pages, const Document *document) {
     lines_begin(&pages->breaker, document);
     lines_begin(&pages->look_ahead, document);
     pages->breaker.long_pages = pages->look_ahead.long_pages = pages->long_pages;
+    forget_ahead(pages);
 }
 
 void pages_begin(Pages *pages, const Document *document) {
     PagePoint *points = pages->points;
-    if (!points) points = memory_resize(NULL, MOST_POINTS * sizeof *points);
+    if (!points) lines_ahead = store_has_plenty() ? LINES_AHEAD : FEW_LINES_AHEAD;
+    if (!points) points = memory_resize(NULL, MOST_POINTS * sizeof *points + lines_ahead * (sizeof *pages->ahead + sizeof *pages->ahead_starts));
     memset(pages, 0, sizeof *pages);
     pages->points = points;
+    if (points) {
+        pages->ahead = (LineAhead *)(void *)(points + MOST_POINTS);
+        pages->ahead_starts = (uint16_t *)(void *)(pages->ahead + lines_ahead);
+    }
     pages->room = pages->old = points ? MOST_POINTS : 0; /* It also works without a list, only slower. */
     pages->spacing = FIRST_SPACING;
     pages->reached = pages->asked = first_point();
@@ -63,6 +76,8 @@ void pages_begin(Pages *pages, const Document *document) {
 void pages_free(Pages *pages) {
     memory_free(pages->points);
     pages->points = NULL;
+    pages->ahead = NULL;
+    forget_ahead(pages);
 }
 
 /* ---- One row ---- */
@@ -79,28 +94,61 @@ static int is_stopped(Pages *pages) {
     return pages->was_stopped;
 }
 
+/* Keeps of a line what counting rows needs. */
+static void note_ahead(LineAhead *ahead, const TextLine *line) {
+    ahead->start = line->start;
+    ahead->next = line->next;
+    ahead->above = rows_above(line);
+    ahead->below = rows_below(line);
+    ahead->keeps = line->keeps;
+    ahead->last = line->last;
+    ahead->final = line->final;
+    ahead->break_kind = line->break_kind;
+    ahead->has_notes_rule = line->has_notes_rule;
+}
+
+/* Goes on to the line behind one, which is mostly among those found before. Returns 0 if a key waits instead. */
+static int go_ahead(Pages *pages, LineAhead *ahead) {
+    const uint32_t start = ahead->next;
+    unsigned number = 0;
+    TextLine line;
+    for (; pages->ahead; ++number) {
+        number += scan_numbers(pages->ahead_starts + number, pages->ahead_count - number, (uint16_t)start);
+        if (number == pages->ahead_count) break;
+        if (pages->ahead[number].start == start) { *ahead = pages->ahead[number]; return 1; }
+    }
+    if (is_stopped(pages)) return 0;
+    line = line_from(&pages->look_ahead, start);
+    note_ahead(ahead, &line);
+    if (!pages->ahead || line.start != start || lines_hidden_cancelled) return 1;
+    pages->ahead[pages->ahead_next] = *ahead;
+    pages->ahead_starts[pages->ahead_next] = (uint16_t)start;
+    if (pages->ahead_count < lines_ahead) ++pages->ahead_count;
+    if (++pages->ahead_next == lines_ahead) pages->ahead_next = 0;
+    return 1;
+}
+
 /* The rows that must be on one page from this one on, or 1 if they are more than a page has. The row is the first of
    a paragraph that stays together, or the last of one that stays with the next. */
 static int rows_together(Pages *pages, const TextLine *line, int part) {
     const int height = line->page_height;
-    TextLine present = *line;
+    LineAhead present;
     int rows = 0, is_whole = begins_kept(line, part);
+    note_ahead(&present, line);
     for (;;) {
         if (!is_whole) ++rows;
-        else for (;; part = -rows_above(&present)) {
+        else for (;; part = -present.above) {
             if (present.break_kind) return 1;
-            rows += rows_below(&present) - part + 1;
+            rows += present.below - part + 1;
             if (present.last || rows > height) break;
-            if (is_stopped(pages)) return 1;
-            present = line_from(&pages->look_ahead, present.next);
+            if (!go_ahead(pages, &present)) return 1;
         }
         if (rows > height) return 1;
         if (present.final || !present.last || !(present.keeps & KEEP_NEXT)) return rows;
-        if (is_stopped(pages)) return 1;
-        present = line_from(&pages->look_ahead, present.next);
-        part = -rows_above(&present);
+        if (!go_ahead(pages, &present)) return 1;
+        part = -present.above;
         if (present.has_notes_rule || (present.break_kind && !part)) return rows;
-        is_whole = begins_kept(&present, part);
+        is_whole = (present.keeps & KEEP_LINES) && part == present.has_notes_rule - present.above;
         if (!is_whole) return rows < height ? rows + 1 : 1; /* One row of a paragraph that may be parted. */
     }
 }
@@ -162,6 +210,7 @@ static int correct_long_pages(Pages *pages, const TextLine *line, unsigned page)
         }
         is_changed = 1;
     }
+    if (is_changed) forget_ahead(pages);
     return is_changed;
 }
 
@@ -194,6 +243,7 @@ static int notice_fields(Pages *pages) {
     pages->is_settled = 0;
     pages->reached = pages->asked = first_point();
     forget_long_pages(pages);
+    forget_ahead(pages);
     return 1;
 }
 

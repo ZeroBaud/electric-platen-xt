@@ -54,4 +54,35 @@ unsigned scan_to_mark(const uint8_t *bytes, unsigned count) {
     while (number < count && bytes[number] != 0x0A && bytes[number] != 0x0C) ++number;
     return number;
 }
+
+/* The strings together have fewer than 65536 bytes, as on DOS. */
+uint32_t scan_lengths(const uint8_t *strings, unsigned count, unsigned length) {
+    unsigned passed = 0;
+    for (; count && strings[passed] != length; --count) passed += strings[passed] + 1u;
+    return (uint32_t)count << 16 | passed;
+}
+
+unsigned scan_kinds(const uint8_t *bytes, const uint8_t *kinds, unsigned count, uint8_t first) {
+    unsigned number = 0;
+    while (number < count && (kinds[bytes[number]] == first || kinds[bytes[number]] == first + 1)) ++number;
+    return number;
+}
+
+unsigned scan_for(const uint8_t *bytes, unsigned count, uint8_t letter) {
+    unsigned number = 0;
+    while (number < count && bytes[number] != letter) ++number;
+    return number;
+}
+
+unsigned scan_plain(const uint8_t *bytes, unsigned count, uint8_t least) {
+    unsigned number = 0;
+    while (number < count && bytes[number] >= least && bytes[number] != 0x7F) ++number;
+    return number;
+}
+
+unsigned scan_numbers(const uint16_t *numbers, unsigned count, uint16_t wanted) {
+    unsigned number = 0;
+    while (number < count && numbers[number] != wanted) ++number;
+    return number;
+}
 #endif

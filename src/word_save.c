@@ -8,6 +8,7 @@
 #include "store.h"
 #include "memory.h"
 #include "files.h"
+#include "scan.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -19,6 +20,12 @@
 #ifdef __WATCOMC__
 #define fsync(file) 0 /* DOS writes everything when the file is closed; not every DOS can do it sooner. */
 #endif
+#ifdef __WATCOMC__
+#include <io.h>
+#define shorten_file(file, length) chsize(file, (long)(length))
+#else
+#define shorten_file(file, length) ftruncate(file, (off_t)(length))
+#endif
 #ifndef O_BINARY
 #define O_BINARY 0
 #endif
@@ -26,6 +33,7 @@
 enum { PADDING = 0xDC, WRITTEN_VERSION = 7, HEIGHT_SIZE = 6, RUN_SIZE = 6, RUNS_START = 4, RUN_COUNT_PLACE = 127,
        MOST_RUNS = (RUN_COUNT_PLACE - RUNS_START) / RUN_SIZE, LONGEST_FILE = 65535 };
 
+uint8_t word_save_plainly;
 static const char no_memory[] = "There isn't enough memory to save the document.";
 static const char cannot_write[] = "The file couldn't be written. The disk may be full or protected.";
 
@@ -48,6 +56,8 @@ typedef struct {
     uint32_t written;      /* The size of the file so far, with what is still in `bytes`. */
     size_t waiting;        /* How much of `bytes` isn't on disk yet. */
     uint32_t text_length;  /* In letters. */
+    uint32_t marks;        /* A sum over where the text's paragraphs end, made while it was written. */
+    uint8_t last_byte;     /* The last one of the text so far. */
     FormatPage page;
     uint8_t header[PAGE_SIZE];
     uint8_t bytes[2048];
@@ -144,7 +154,42 @@ typedef struct {
     int main_done;              /* 1 once the main text has ended; footnotes follow it. */
     int has_notes;
     Ending ending;
+    /* A paragraph that comes unchanged from a file ends where that file's own table says, so its text needn't be read: */
+    int is_quick;                     /* 1 to try that. */
+    int file;                         /* The file of the piece found last, or SCRATCH if its table is of no use. */
+    uint32_t piece_from, piece_until, piece_place; /* That piece: from where to where in the document, and its place in the file. */
 } Walk;
+
+/* Adds the end of a paragraph to a sum. The order counts too, so equal sums mean the same paragraphs. */
+static uint32_t with_mark(uint32_t sum, uint32_t place) { return sum + sum + sum + place; }
+
+/* Finds the end and the format of the paragraph at `source` in the table of its file. Returns 0 if that must be done the
+   ordinary way: for new text, changed formats, a paragraph of several pieces, and where the text or its main part ends.
+   Word may keep several paragraphs in one run, which only the sum of all ends shows. */
+static int quick_paragraph(Walk *walk) {
+    const Document *document = walk->reader.document;
+    uint32_t from, until;
+    unsigned format;
+    if (walk->source < walk->piece_from || walk->source >= walk->piece_until) {
+        const Piece *piece = &walk->reader.piece;
+        if (!reader_go_to(&walk->reader, walk->source)) return 0;
+        walk->piece_from = walk->reader.piece_start;
+        walk->piece_until = walk->piece_from + piece->length;
+        walk->piece_place = piece->place;
+        walk->file = piece->paragraphs ? SCRATCH : (int)piece->source;
+    }
+    if (walk->file == SCRATCH) return 0;
+    format = stored_format(walk->file, PARAGRAPH_FORMATS, walk->piece_place + (walk->source - walk->piece_from), &from, &until);
+    until -= walk->piece_place;
+    if (until > walk->piece_until - walk->piece_from) return 0;
+    until += walk->piece_from;
+    if (until <= walk->source || until >= document->length || (walk->has_notes && until == document->main_end)) return 0;
+    walk->next = walk->end = until;
+    walk->letters = until - walk->source; /* With the mark. */
+    walk->paragraph_format = format;
+    walk->ending = END_NOTHING;
+    return 1;
+}
 
 /* How many bytes of an ending are stored. */
 static uint32_t ending_length(Ending ending) {
@@ -168,6 +213,7 @@ static int walk_on(const Writer *writer, Walk *walk) {
         walk->begun = 1;
     }
     walk->source = walk->next;
+    if (walk->is_quick && quick_paragraph(walk)) return 1;
     end = paragraph_end(&walk->reader, walk->source);
     walk->next = paragraph_next(&walk->reader, walk->source);
     has_mark = walk->next > end;
@@ -184,6 +230,18 @@ static int walk_on(const Writer *writer, Walk *walk) {
     return 1;
 }
 
+/* Adds the ends of paragraphs in some bytes of the text, which begin at a place in the document. */
+static void note_marks(Writer *writer, const uint8_t *bytes, unsigned count, uint32_t place) {
+    unsigned at = 0;
+    for (;; ++at) {
+        at += scan_to_mark(bytes + at, count - at);
+        if (at >= count) break;
+        if (bytes[at] == LETTER_BREAK || (at ? bytes[at - 1] : writer->last_byte) == LETTER_CR)
+            writer->marks = with_mark(writer->marks, place + at + 1);
+    }
+    if (count) writer->last_byte = bytes[count - 1];
+}
+
 /* Writes the text between two places as it is. */
 static void write_stretch(Writer *writer, TextReader *reader, uint32_t place, uint32_t end) {
     uint8_t bytes[256];
@@ -192,6 +250,7 @@ static void write_stretch(Writer *writer, TextReader *reader, uint32_t place, ui
         const size_t count = text_copy(reader, place, bytes, wanted);
         if (!count) fail(writer, cannot_write);
         write_bytes(writer, bytes, count);
+        note_marks(writer, bytes, (unsigned)count, place);
         place += (uint32_t)count;
     }
 }
@@ -337,16 +396,19 @@ static void write_letter_formats(Writer *writer) {
     end_formats(writer);
 }
 
-/* The same for paragraphs. */
-static void write_paragraph_formats(Writer *writer) {
+/* The same for paragraphs. Returns 0 if they aren't those of the text. */
+static int put_paragraph_formats(Writer *writer, int is_quick) {
     const Document *document = writer->document;
     const int formats = PARAGRAPH_FORMATS;
     Walk walk = {0};
     unsigned last_format = 0;
+    uint32_t marks = 0;
+    walk.is_quick = is_quick;
     begin_formats(writer, HEIGHT_SIZE);
     while (!writer->problem && walk_on(writer, &walk)) {
         const uint32_t end = PAGE_SIZE + behind(&walk);
         last_format = walk.paragraph_format;
+        if (!walk.finished) marks = with_mark(marks, walk.next);
         if (walk.ending == END_SECTION_AND_MARK) {
             add_run(writer, formats, end - 2, last_format);
             add_run(writer, formats, end, document->closing_paragraph_format);
@@ -356,6 +418,20 @@ static void write_paragraph_formats(Writer *writer) {
     /* The last mark has a format, though it isn't stored itself. */
     add_run(writer, formats, PAGE_SIZE + writer->text_length + 1, last_format);
     end_formats(writer);
+    return marks == writer->marks;
+}
+
+/* Writes them the quick way, and once more the ordinary way if a file keeps several paragraphs in one run. */
+static void write_paragraph_formats(Writer *writer) {
+    const uint32_t start = writer->written;
+    if (!word_save_plainly) {
+        flush(writer);
+        if (put_paragraph_formats(writer, 1) || writer->problem) return;
+        writer->waiting = 0;
+        writer->written = start;
+        if (lseek(writer->file, (long)start, SEEK_SET) < 0 || shorten_file(writer->file, start)) { fail(writer, cannot_write); return; }
+    }
+    put_paragraph_formats(writer, 0);
 }
 
 /* ---- Footnotes, bookmarks and sequences. How the tables look is told in word_links.c. ---- */
@@ -765,6 +841,7 @@ static const char *save(Writer *writer, const char *path, char *name, char *back
 int word_save(const Document *document, const char *path, int keep_old, const char **problem) {
     Writer *writer;
     char *name, *backup;
+    if (!store_has_plenty()) store_lend(8);
     writer = memory_resize(NULL, sizeof *writer);
     name = memory_resize(NULL, strlen(path) + 14);
     backup = memory_resize(NULL, strlen(path) + 5);
@@ -777,5 +854,6 @@ int word_save(const Document *document, const char *path, int keep_old, const ch
     memory_free(writer);
     memory_free(name);
     memory_free(backup);
+    store_take_back();
     return !*problem;
 }

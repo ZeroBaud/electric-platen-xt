@@ -28,7 +28,7 @@ static const char *const lines[] = {
     "and Sybase, Inc."
 };
 enum { LINES = sizeof lines / sizeof *lines, BOX_HEIGHT = LINES + 2, PAPER_ROW = 3 };
-static const char *const paper[PAPER_LINES] = {"Electric Platen", PROGRAM_VERSION};
+static const char *const paper[PAPER_LINES] = {"Electric-Platen-XT", PROGRAM_VERSION};
 
 /* The columns that a UTF-8 text takes. */
 static int text_width(const char *text) {

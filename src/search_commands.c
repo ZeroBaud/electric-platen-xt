@@ -234,8 +234,6 @@ static void replace(Window *window, Search *search, int button) {
     else find_next(window, search);
 }
 
-int search_is_ready(const Window *window) { return window->search && window->search->search.wanted.length > 0; }
-
 void search_command(Window *window, int command) {
     SearchBox *box = window->search;
     int button;
@@ -257,4 +255,5 @@ void search_command(Window *window, int command) {
         if (button == FIND) find_next(window, &box->search); else replace(window, &box->search, button);
         if (!box->replacing) break;
     }
+    window->can_find_again = box->search.wanted.length > 0;
 }

@@ -89,7 +89,7 @@ static const Item items_5[] = {
 };
 static const Item items_6[] = {
     {"&Keys...", COMMAND_KEYS, "Lists the keys and what they do", "F1"},
-    {"&About Electric Platen...", COMMAND_ABOUT, "Shows the version and what Electric Platen is", ""},
+    {"&About Electric-Platen-XT...", COMMAND_ABOUT, "Shows the version and what Electric-Platen-XT is", ""},
 };
 static const Menu menus[] = {
     {"&File", ITEMS(items_0)},

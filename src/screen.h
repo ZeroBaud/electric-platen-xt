@@ -37,6 +37,9 @@ int screen_move_rows(int top, int left, int height, int width, int distance);
    colors. In a full line the last one is lost. Only until the line is drawn anew, which takes a slow PC a while. Returns 0 if it
    can't, as always on Linux. */
 int screen_insert(int behind, uint32_t letter);
+/* Keeps a copy of the screen, to put back what a menu or box covered. Only one: a second call replaces it. Returns 0 without memory. */
+int screen_keep(void);
+int screen_put_back(void); /* Puts it back, with the cursor. 0 if there is none that fits the screen; then nothing changes. */
 void screen_show(void);  /* Makes everything written since the last time visible. */
 int screen_key_waiting(void); /* 1 if screen_key() won't have to wait. */
 void screen_find_speed(void); /* Fills in pc_speed. Can be called before the screen is opened. */

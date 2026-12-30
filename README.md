@@ -8,7 +8,8 @@ It was split off from [Electric Platen](https://github.com/ZeroBaud/electric-pla
 
 **[User's manual](docs/manual.md)** · **[Example documents](demos)** · **[Changes](CHANGELOG.md)**
 
-> Not released yet. It was split off after version 0.6.4.
+> Version 0.1.1, split off from Electric Platen after its version 0.6.4. Tested only in emulators so far, never on a real PC.
+> 640 KB of memory is recommended: with 384 KB and an ordinary MS-DOS there may not be enough left. That is not tested.
 
 ## What it does
 

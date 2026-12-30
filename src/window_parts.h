@@ -11,6 +11,7 @@
 #include "mouse.h"
 #include "pages.h"
 #include "sheets.h"
+#include "view_settings.h"
 
 /* One row of the text area. A line of text can have several: see row_kind(). */
 typedef struct {
@@ -32,6 +33,17 @@ typedef struct {
 
 enum { MESSAGE_ROOM = 160 };
 typedef struct SearchBox SearchBox;
+
+/* All that decides what the window shows. While it stays the same, a kept picture of the window is right. */
+typedef struct {
+    uint32_t cursor, anchor, top;
+    uint32_t length, main_end, done, redo, last_state, changed_from, unchanged_behind;
+    uint32_t colors; /* A sum of them. */
+    size_t link_count;
+    unsigned sheet;
+    int top_part, is_selecting, is_scrolled, first_column, height, width, has_ribbon, has_ruler, has_status_bar;
+    ViewSettings view;
+} WindowState;
 
 typedef struct {
     Editor *editor;
@@ -61,6 +73,7 @@ typedef struct {
     const char *message;  /* Shown once in the bottom row, or NULL. */
     char notice[80];      /* Room for a message that has a name in it. */
     struct SearchBox *search; /* Made when it is first used, or NULL. */
+    int can_find_again;   /* 1 once there is something in it to look for. */
     int mouse_selects;    /* 1 while the mouse is held down in the text. */
     int is_edge_drag;     /* 1 while it is held at an edge, where the text goes on moving; `edge_event` is where. */
     MouseEvent edge_event;
@@ -89,12 +102,15 @@ typedef struct {
     unsigned shown_page, shown_total, shown_page_line;
     int ruler_preview;    /* 1 + the format the ruler shows instead of the cursor's paragraph's, or 0. */
     int shown_ruler_left, shown_ruler_format, shown_ruler_width, shown_thumb, shown_thumb_length;
+    int has_picture;      /* 1 while screen_put_back() brings back the window as it was in `pictured`. */
+    WindowState pictured;
     char shown_message[MESSAGE_ROOM];
     size_t shown_message_length;
 } Window;
 
 /* window.c */
 void redraw_all(void *context);        /* Puts the document back on the screen after a menu or box. */
+int window_uncover(Window *window);     /* The same, but only if nothing that shows has changed: then it is quick. Otherwise 0. */
 Backdrop window_backdrop(Window *window);
 int selection_range(const Window *window, uint32_t *from, uint32_t *to); /* 1 if there is any; else both are the cursor. */
 int paragraph_has_tabs(Window *window, uint32_t place);
@@ -137,7 +153,6 @@ void go_to_bookmark(Window *window, uint32_t from, uint32_t to); /* Selects a bo
 
 /* search_commands.c */
 void search_command(Window *window, int command); /* COMMAND_SEARCH, COMMAND_FIND_NEXT or COMMAND_REPLACE. */
-int search_is_ready(const Window *window); /* 1 if there is something to find again. */
 
 /* insert_commands.c */
 void insert_command(Window *window, int command); /* COMMAND_BREAK to COMMAND_HEADING. */

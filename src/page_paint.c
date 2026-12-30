@@ -4,6 +4,7 @@
 #include "paper_lines.h"
 #include "codepage.h"
 #include "properties.h"
+#include "scan.h"
 #include "screen.h"
 #include "styles.h"
 #include <dirent.h>
@@ -104,11 +105,8 @@ static uint32_t same_looks_until(const Row *row, uint32_t place, uint32_t until)
 
 /* Counts the ordinary letters from a place that can be drawn together. Spaces end them if they can be wide. */
 static unsigned plain_letters(const uint8_t *bytes, unsigned count, uint32_t most, int with_spaces) {
-    const unsigned least = with_spaces ? ' ' : ' ' + 1;
-    unsigned number;
     if (count > most) count = (unsigned)most;
-    for (number = 0; number < count && bytes[number] >= least && bytes[number] != 127; ++number) {}
-    return number;
+    return scan_plain(bytes, count, (uint8_t)(with_spaces ? ' ' : ' ' + 1));
 }
 
 /* Small letters look like capitals if they are formatted so. The document keeps the letters typed. */

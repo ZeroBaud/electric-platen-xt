@@ -2,10 +2,11 @@
 #include "word_count.h"
 #include "codepage.h"
 #include "properties.h"
+#include "scan.h"
 #include "styles.h"
 #include <string.h>
 
-enum { KIND_SKIP, KIND_MARK, KIND_LINE, KIND_SPACE, KIND_TAB, KIND_OTHER, KIND_LETTER, KIND_FIELD };
+enum { KIND_SKIP, KIND_MARK, KIND_LINE, KIND_SPACE, KIND_TAB, KIND_OTHER, KIND_LETTER, KIND_FIELD }; /* The order counts. */
 enum { COUNT_WIDTH = 74, COUNT_HEIGHT = 13, PROGRESS_STEP = 4096 };
 static int count_stopped; /* Keeps Esc after pages_count() clears its own stopped flag. */
 
@@ -104,7 +105,15 @@ static void count_bytes(Count *count, const uint8_t *bytes, unsigned length, con
     unsigned words = 0, letters = 0, spaces = 0, paragraphs = 0;
     int in_word = count->in_word, in_paragraph = count->in_paragraph;
     for (; length; --length, ++bytes) {
-        const int kind = kinds[*bytes];
+        int kind;
+        if (in_word && in_paragraph) { /* The rest of a word only adds letters. */
+            const unsigned rest = scan_kinds(bytes, kinds, length, KIND_OTHER);
+            letters += rest;
+            bytes += rest;
+            length -= rest;
+            if (!length) break;
+        }
+        kind = kinds[*bytes];
         if (kind == KIND_SKIP) continue;
         if (kind <= KIND_TAB) {
             in_word = 0;

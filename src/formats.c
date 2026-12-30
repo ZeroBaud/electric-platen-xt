@@ -2,6 +2,7 @@
 #include "formats.h"
 #include "memory.h"
 #include "properties.h"
+#include "scan.h"
 #include "styles.h"
 #include <string.h>
 
@@ -54,11 +55,17 @@ const uint8_t *format_bytes(int table, unsigned number, size_t *length) {
 
 int format_number(int table, const uint8_t *bytes, size_t length) {
     FormatTable *formats = &tables[table];
-    size_t number;
+    const uint8_t *stored = formats->bytes;
+    unsigned left = (unsigned)formats->count;
     if (length > 255) return -1;
-    for (number = 0; number < formats->count; ++number) {
-        const uint8_t *stored = formats->bytes + formats->places[number];
-        if (stored[0] == length && memcmp(stored + 1, bytes, length) == 0) return (int)number;
+    /* They stand one behind the other, and there are fewer than 32000. */
+    while (left) {
+        const uint32_t found = scan_lengths(stored, left, (unsigned)length);
+        left = (unsigned)(found >> 16);
+        stored += (unsigned)(found & 65535u);
+        /* The last byte differs most often, so few need comparing as a whole. */
+        if (left && (!length || (stored[length] == bytes[length - 1] && memcmp(stored + 1, bytes, length) == 0))) return (int)(formats->count - left);
+        if (left) { --left; stored += length + 1; }
     }
     if (formats->count >= 32000 || formats->bytes_used + length + 1 > 60000u) return -1;
     if (!memory_grow((void **)&formats->places, &formats->places_room, formats->count + 1, sizeof *formats->places) ||
@@ -142,10 +149,11 @@ int format_changed(int table, unsigned format, unsigned change, int *problem) {
     const StoredChange *list = changes[table].list;
     uint8_t bytes[256];
     size_t length, depth = 0, level;
-    const uint8_t *stored = format_bytes(table, format, &length);
+    const uint8_t *stored;
     unsigned number;
     if (problem) *problem = 0;
-    if (!change) return (int)format;
+    if (!change) return (int)format; /* Nearly always. */
+    stored = format_bytes(table, format, &length);
     memcpy(bytes, stored, length);
     for (number = change; number; number = list[number - 1].before) ++depth;
     while (depth--) { /* The oldest first. */
