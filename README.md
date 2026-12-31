@@ -49,11 +49,13 @@ ran there with the same document and its usual settings. The 286 is the DOSBox-X
 
 ### Graphics cards
 
-It suits its looks to the graphics card. The same menu on three of them:
+It suits its looks to the graphics card. The same menu on three of them, on an XT in the MartyPC emulator:
 
 | VGA | CGA | Hercules |
 |---|---|---|
-| ![The File menu on a VGA card, in color](docs/pictures/vga.png) | ![The File menu on a CGA card, in its 16 fixed colors](docs/pictures/cga.png) | ![The File menu on a Hercules card, in green on black, with underlined shortcut letters](docs/pictures/hercules.png) |
+| ![The File menu on a VGA card, in color](docs/pictures/vga.png) | ![The File menu on a CGA card, in its 16 fixed colors](docs/pictures/cga.png) | ![The File menu on a Hercules card, in one color, with underlined shortcut letters](docs/pictures/hercules.png) |
+
+The light blue in the VGA picture is a color bug in MartyPC 0.4.1: it should be light gray.
 
 - **8088 and 8086:** if you type faster than it can draw, the letters wait and none is lost.
 - **CGA:** no "snow" while the screen changes.
