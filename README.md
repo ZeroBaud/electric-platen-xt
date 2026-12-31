@@ -8,8 +8,7 @@ It was split off from [Electric Platen](https://github.com/ZeroBaud/electric-pla
 
 **[User's manual](docs/manual.md)** · **[Example documents](demos)** · **[Changes](CHANGELOG.md)**
 
-> **A test version, 0.1.1.** It works on an 8088, but slowly; a 286 is much better. So far it has run only in emulators, never on a real PC.
-> If you have one, please [tell us how it runs](https://github.com/ZeroBaud/electric-platen-xt/issues).
+> So far it has run only in emulators, never on a real old PC. If you have one, please [tell us how it runs](https://github.com/ZeroBaud/electric-platen-xt/issues).
 
 ## What it does
 
@@ -26,7 +25,7 @@ Do you have old Word for DOS files? It opens, edits and saves Word 5.5 for DOS `
 - **Shows the printed pages** as text in Print Preview, with columns, headers and frames in place, and **saves them as a PDF file.**
 - **Prints plain text,** which almost any older printer takes: to a parallel or serial port on DOS, or to a file.
 
-Still to come: printing with the printer's own fonts, and perhaps more speed on an 8088. Commands that aren't ready are grey in the menus.
+Still to come: printing with the printer's own fonts. Commands that aren't ready are grey in the menus.
 
 ## What you need
 
@@ -37,14 +36,16 @@ Still to come: printing with the printer's own fonts, and perhaps more speed on 
 
 ### How fast is it?
 
-Seconds until the screen is finished, in a document of 24 pages. Timed in the DOSBox-X emulator, set to about the speed of these PCs; a real one will differ.
+Seconds until the screen is finished, in a document of 24 pages. The 8088 is an IBM XT in the MartyPC emulator, which follows the real one closely, and Word 5.5
+ran there with the same document and its usual settings. The 286 is the DOSBox-X emulator set to about that speed. A real PC will differ.
 
-| | 8088, 4.77 MHz | 286, about 8 MHz |
-|---|---|---|
-| Type a letter | 0.3 to 0.4 | 0.1 |
-| Page Down, Page Up | 0.9 to 1.3 | 0.2 to 0.3 |
-| Open a menu | 0.5 | 0.2 |
-| Save | 10 | 1.7 |
+| | 8088, 4.77 MHz | Word 5.5 on the same 8088 | 286, about 8 MHz |
+|---|---|---|---|
+| Type a letter | 0.3 | 0.8 to 2 | 0.1 |
+| Page Down | 0.9 | 2.0 | 0.2 |
+| Page Up | 1.2 | 2.1 | 0.3 |
+| Open a menu | 0.5 | not compared | 0.2 |
+| Save | 10 | 16 | 1.7 |
 
 ### Graphics cards
 

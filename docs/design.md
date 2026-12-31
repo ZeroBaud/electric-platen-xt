@@ -39,7 +39,7 @@ Not aims: Word for Windows `.doc` files, and a graphical interface that needs a 
 - Only the files `screen_*.c`, `folder_*.c` and `port_*.c`, and `dos16.c`, are made for one system. `scan.h` and
   `small_math.h` have assembly language for DOS and the same in C for the others.
 - The smallest screen is 80 by 25, the standard DOS screen. Phones are not a target.
-- The DOS program has run only in the DOSBox-X emulator so far, not on a real PC.
+- The DOS program has run only in the DOSBox-X and MartyPC emulators so far, not on a real PC.
 
 ## The C version
 
