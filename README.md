@@ -1,6 +1,6 @@
 # Electric-Platen-XT
 
-A full-screen word processor in the style of Word 5.5, for the oldest DOS PCs: an 8088 or 8086 with 384 KB of memory. It opens and
+A full-screen word processor in the style of Word 5.5, for DOS PCs that are too old for Electric Platen: an 8088, 8086 or 286, or any PC without VGA. It opens and
 saves Word for DOS (`.DOC`) documents and plain text.
 
 It was split off from [Electric Platen](https://github.com/ZeroBaud/electric-platen), which goes on for faster PCs. This version leaves out what an
@@ -8,8 +8,8 @@ It was split off from [Electric Platen](https://github.com/ZeroBaud/electric-pla
 
 **[User's manual](docs/manual.md)** · **[Example documents](demos)** · **[Changes](CHANGELOG.md)**
 
-> Version 0.1.1, split off from Electric Platen after its version 0.6.4. Tested only in emulators so far, never on a real PC.
-> 640 KB of memory is recommended: with 384 KB and an ordinary MS-DOS there may not be enough left. That is not tested.
+> **A test version, 0.1.1.** It works on an 8088, but slowly; a 286 is much better. So far it has run only in emulators, never on a real PC.
+> If you have one, please [tell us how it runs](https://github.com/ZeroBaud/electric-platen-xt/issues).
 
 ## What it does
 
@@ -22,16 +22,31 @@ Do you have old Word for DOS files? It opens, edits and saves Word 5.5 for DOS `
 - **Style sheets:** use Word's own `.STY` files, or make your own.
 - **Inserts** footnotes, annotations, bookmarks, page numbers, pictures and whole files, and marks words for an index and headings for a table of contents.
 - **Finds and replaces** text, and undoes as many steps as you like.
-- **Handles long documents:** a book of 165 pages is no trouble on a PC with 384 KB of memory.
+- **Handles long documents:** a book of 165 pages opens in little memory, as the document stays on the disk.
 - **Shows the printed pages** as text in Print Preview, with columns, headers and frames in place, and **saves them as a PDF file.**
 - **Prints plain text,** which almost any older printer takes: to a parallel or serial port on DOS, or to a file.
 
-Still to come: printing with the printer's own fonts, and more speed on an 8088. Commands that aren't ready are grey in the menus.
+Still to come: printing with the printer's own fonts, and perhaps more speed on an 8088. Commands that aren't ready are grey in the menus.
 
 ## What you need
 
-Any DOS PC from the 8088 on, with 384 KB of memory. A mouse is optional. Copy `EP.EXE` and you are done; the folder `printers` beside it adds
-more fonts.
+- **PC:** any from the 8088 on, with a CGA, EGA, VGA, MDA or Hercules card. With a 386 and VGA, take [Electric Platen](https://github.com/ZeroBaud/electric-platen) itself.
+- **Memory:** 640 KB. In an emulator it still works with 392 KB, but an ordinary MS-DOS takes more for itself than the emulator does.
+- **Disk:** a hard disk, or a floppy of 720 KB or more. `EP.EXE` doesn't fit on one of 360 KB.
+- A mouse is optional.
+
+### How fast is it?
+
+Seconds until the screen is finished, in a document of 24 pages. Timed in the DOSBox-X emulator, set to about the speed of these PCs; a real one will differ.
+
+| | 8088, 4.77 MHz | 286, about 8 MHz |
+|---|---|---|
+| Type a letter | 0.3 to 0.4 | 0.1 |
+| Page Down, Page Up | 0.9 to 1.3 | 0.2 to 0.3 |
+| Open a menu | 0.5 | 0.2 |
+| Save | 10 | 1.7 |
+
+### Graphics cards
 
 It suits its looks to the graphics card. The same menu on three of them:
 
@@ -39,13 +54,16 @@ It suits its looks to the graphics card. The same menu on three of them:
 |---|---|---|
 | ![The File menu on a VGA card, in color](docs/pictures/vga.png) | ![The File menu on a CGA card, in its 16 fixed colors](docs/pictures/cga.png) | ![The File menu on a Hercules card, in green on black, with underlined shortcut letters](docs/pictures/hercules.png) |
 
-- **8088 and 8086:** it keeps up with your typing.
+- **8088 and 8086:** if you type faster than it can draw, the letters wait and none is lost.
 - **CGA:** no "snow" while the screen changes.
 - **MDA and Hercules:** shortcut letters are bright and underlined, and what is chosen stands on a light bar.
 
-It has been tried only in the DOSBox-X emulator so far, not on a real PC.
-
 **Keep a copy of documents that matter to you.** Saving also keeps the previous version, with the ending `.BAK`.
+
+## Get it
+
+Download the file that ends in `-dos.zip` from the [releases page](https://github.com/ZeroBaud/electric-platen-xt/releases). Unpack it into a folder
+such as `C:\EPXT` and type `EP`. There is nothing to install. The manual and the example documents are included.
 
 ## Build it yourself
 

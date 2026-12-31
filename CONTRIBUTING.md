@@ -4,7 +4,7 @@ Bug reports, corrections and tests on real hardware are all welcome.
 
 ## Report a bug or ask for something
 
-Open an [issue](https://github.com/ZeroBaud/electric-platen/issues). For a bug, please say:
+Open an [issue](https://github.com/ZeroBaud/electric-platen-xt/issues). For a bug, please say:
 
 - the version (Help > About) and the system: DOS version and PC, or Linux and which terminal
 - what you did, what you expected, and what happened
@@ -12,8 +12,7 @@ Open an [issue](https://github.com/ZeroBaud/electric-platen/issues). For a bug, 
 
 A small document that shows the problem helps most. Issues are public, so take private text out of it first.
 
-**Reports from a real DOS PC are especially useful**
-([#17](https://github.com/ZeroBaud/electric-platen/issues/17)): so far the program has run only in an emulator.
+**Reports from a real DOS PC are especially useful**: so far the program has run only in emulators.
 
 ## Build and check
 
