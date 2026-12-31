@@ -8,7 +8,8 @@ on:
   pull_request:
   workflow_dispatch: # A button on the Actions page starts it by hand.
 
-permissions: {} # It only reads what is public.
+permissions:
+  contents: read # Enough to get the source, also while the repository is private.
 
 jobs:
   check:
@@ -16,9 +17,11 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Get the source
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # GitHub makes this key for each run; it ends with the run.
         run: |
           git init --quiet .
-          git fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git -c credential.helper='!f() { echo username=x-access-token; echo "password=$GITHUB_TOKEN"; }; f' fetch --quiet --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
           git checkout --quiet FETCH_HEAD
       - name: Install ncurses
         run: |
