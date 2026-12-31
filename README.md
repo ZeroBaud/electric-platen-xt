@@ -8,7 +8,7 @@ It was split off from [Electric Platen](https://github.com/ZeroBaud/electric-pla
 
 **[User's manual](docs/manual.md)** · **[Example documents](demos)** · **[Changes](CHANGELOG.md)**
 
-> So far it has run only in emulators, never on a real old PC. If you have one, please [tell us how it runs](https://github.com/ZeroBaud/electric-platen-xt/issues).
+> So far it has run only in emulators, never on a real old PC. If you have one, please [tell us how it runs](https://github.com/ZeroBaud/electric-platen/discussions).
 
 ## What it does
 
@@ -92,6 +92,11 @@ Press **Alt** and a letter to open a menu, or **F10**. **Esc** goes back. The bo
 | Ctrl+O, Ctrl+S, Ctrl+Q | Open, save, exit |
 
 The [manual](docs/manual.md) has the rest, from a first letter on.
+
+## Questions and bugs
+
+Questions, ideas, or just to say how it runs on your PC: [Discussions](https://github.com/ZeroBaud/electric-platen/discussions) (shared with Electric Platen).
+Bugs: [Issues](https://github.com/ZeroBaud/electric-platen-xt/issues).
 
 ## Credits
 
