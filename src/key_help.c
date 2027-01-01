@@ -20,6 +20,7 @@ static const KeyLine left_side[] = {
     {"Ctrl+X, C, V", "cut, copy, paste"},
     {"Ctrl+F, F3", "search, next"},
     {"Ctrl+G, F5", "go to"},
+    {"F7", "spelling"},
 #ifdef __WATCOMC__
     {"Ctrl+H", "replace"},
 #endif

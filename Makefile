@@ -1,6 +1,6 @@
 # Electric-Platen-XT: `make dos` is the program, for real-mode MS-DOS, with Open Watcom. `make` builds the same for Linux, for the checks.
 # The finished programs go to build/bin/linux and build/bin/dos, each with what it needs; the rest is in build/parts.
-PARTS = mouse dialog file_box drop_list file_commands utf8 memory pc_speed scan store formats properties paragraph_extras sections codepage document word_open text_open word_save styles style_lookup style_sheet style_files style_commands style_forms style_boxes edit hidden_text hidden_view lines paper_lines screen_lines sheets print_pages page_list print_strokes picture_image preview text_preview pdf_file pdf_command output_file text_pages print_command serial_box pages colors view_settings view_file color_math color_file color_box preferences word_count progress menu box form_fields printer settings font_lists format_box paragraph_boxes section_boxes ruler_tabs insert insert_boxes insert_commands picture_file entries list_boxes bars page_paint window window_mouse search search_commands go_to go_to_pages start_screen key_help main
+PARTS = mouse dialog file_box drop_list file_commands utf8 memory pc_speed scan store formats properties paragraph_extras sections codepage document word_open text_open word_save styles style_lookup style_sheet style_files style_commands style_forms style_boxes edit hidden_text hidden_view lines paper_lines screen_lines sheets print_pages page_list print_strokes picture_image preview text_preview pdf_file pdf_command output_file text_pages print_command serial_box pages colors view_settings view_file color_math color_file color_box preferences word_count progress words suggest spelling spelling_command menu box form_fields printer settings font_lists format_box paragraph_boxes section_boxes ruler_tabs insert insert_boxes insert_commands picture_file entries list_boxes bars page_paint window window_mouse search search_commands go_to go_to_pages start_screen key_help main
 HEADERS = $(wildcard src/*.h)
 PRINTERS = $(wildcard printers/*.epf)
 LINUX_OBJECTS = $(PARTS:%=build/parts/linux/%.o) build/parts/linux/screen_linux.o build/parts/linux/folder_linux.o build/parts/linux/port_none.o
@@ -35,6 +35,8 @@ LOADED_16 = pdf_file pdf_command
 LOADED_17 = text_preview
 LOADED_18 = hidden_text hidden_view
 LOADED_19 = go_to
+# Spelling calls what always stays and the groups of the second place. Its callbacks stay with it.
+LOADED_20 = words suggest spelling spelling_command
 # A second place, for what works together with some of the groups above: for every row of a page they call each other.
 BESIDE_1 = screen_lines
 BESIDE_2 = paper_lines print_pages preview text_pages output_file
@@ -44,11 +46,13 @@ BESIDE_4 = form_fields
 BESIDE_5 = go_to_pages
 # Word Count is asked by sheets.c, while that counts pages, whether to stop: beside it, neither has to be loaded again.
 BESIDE_6 = word_count
-LOADED_GROUPS = LOADED_1 LOADED_2 LOADED_3 LOADED_4 LOADED_5 LOADED_6 LOADED_7 LOADED_8 LOADED_9 LOADED_10 LOADED_11 LOADED_12 LOADED_13 LOADED_14 LOADED_15 LOADED_16 LOADED_17 LOADED_18 LOADED_19
+LOADED_GROUPS = LOADED_1 LOADED_2 LOADED_3 LOADED_4 LOADED_5 LOADED_6 LOADED_7 LOADED_8 LOADED_9 LOADED_10 LOADED_11 LOADED_12 LOADED_13 LOADED_14 LOADED_15 LOADED_16 LOADED_17 LOADED_18 LOADED_19 LOADED_20
 BESIDE_GROUPS = BESIDE_1 BESIDE_2 BESIDE_3 BESIDE_4 BESIDE_5 BESIDE_6
 # Constants in these overlays belong to their loaded code segment, never DGROUP.
 $(LOADED_14:%=build/parts/dos/%.obj): DOS_FLAGS += -zc
 $(BESIDE_6:%=build/parts/dos/%.obj): DOS_FLAGS += -zc
+# Not spelling_command: it gives names to settings.c, which is loaded into the same place, and texts to boxes that draw the window behind them.
+build/parts/dos/words.obj build/parts/dos/suggest.obj build/parts/dos/spelling.obj: DOS_FLAGS += -zc
 # Only its own group sees the constants of this one.
 build/parts/dos/text_pages.obj: DOS_FLAGS += -zc
 # These always stay in memory, and so do their constants, but they needn't be in DGROUP. The Print box is one of them, because its
@@ -63,7 +67,7 @@ build/parts/dos/file_box.obj: DOS_FLAGS += -wcd=201
 CFLAGS ?= -O2 -g
 LINUX_FLAGS = -std=c99 -D_XOPEN_SOURCE=700 -Wall -Wextra
 
-all: build/bin/linux/ep $(PRINTERS:%=build/bin/linux/%)
+all: build/bin/linux/ep $(PRINTERS:%=build/bin/linux/%) build/bin/linux/words/american.lex build/bin/linux/words/LICENSE.txt
 
 build/bin/linux/ep: $(LINUX_OBJECTS)
 	@mkdir -p $(@D)
@@ -73,7 +77,23 @@ build/parts/linux/%.o: src/%.c $(HEADERS) src/color_schemes.inc
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(LINUX_FLAGS) $(CFLAGS) -c $< -o $@
 
-dos: build/bin/dos/EP.EXE $(PRINTERS:%=build/bin/dos/%) $(PRINTERS:%.epf=build/bin/dos/%.epw)
+dos: build/bin/dos/EP.EXE $(PRINTERS:%=build/bin/dos/%) $(PRINTERS:%.epf=build/bin/dos/%.epw) build/bin/dos/words/american.lex build/bin/dos/words/LICENSE.txt
+
+# The packed American word list, built by a tool for Linux.
+build/parts/linux/make_words: tools/make_words.c src/words.h
+	@mkdir -p $(@D)
+	$(CC) $(LINUX_FLAGS) $(CFLAGS) $< -o $@
+
+build/parts/linux/american.lex: words/american.txt words/american-common.txt build/parts/linux/make_words
+	build/parts/linux/make_words $< "American English" $@ words/american-common.txt
+
+build/bin/%/words/american.lex: build/parts/linux/american.lex
+	@mkdir -p $(@D)
+	cp $< $@
+
+build/bin/%/words/LICENSE.txt: words/LICENSE.txt
+	@mkdir -p $(@D)
+	cp $< $@
 
 # The program looks for them beside itself.
 build/bin/linux/printers/%: printers/%

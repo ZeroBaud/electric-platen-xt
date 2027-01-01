@@ -9,6 +9,7 @@ To build it, see the [README](../README.md); to use it, the [manual](manual.md).
 - [The C version](#the-c-version)
 - [Screen](#screen)
 - [Documents and files](#documents-and-files)
+- [Spelling](#spelling)
 - [Printing](#printing)
 - [Differences](#differences) from Word 5.5 and the C++ version
 - [Speed and memory](#speed-and-memory)
@@ -216,6 +217,20 @@ What is known about each part of the file is in [COVERAGE.md](reference/word-doc
   Electric Platen can make the lists. This version only makes the marks.
 - A picture is Word's link to a file, not a copy. The screen shows a box with its name; a PDF shows the picture if
   it is PCX or one of Word's screen captures (`.SCR`).
+
+## Spelling
+
+Utilities > Spelling and F7 check from the cursor's word through the main text and notes, or just a selection. The code came from Electric Platen 0.9.0.
+The American English list is `words/american.lex` beside the program; its packed file format is in `src/words.h`.
+`tools/make_words.c` builds it from the two source lists. Own words are UTF-8 lines appended to `ep-words.txt` beside `ep.ini`.
+
+The document and list are read in small pieces. The keys take about 5 KB, and a 4 KB cache remembers known words. Everything is freed when the command ends.
+Nothing is kept for each paragraph or for the whole document. Each replacement is its own undo step and keeps the first letter's look.
+With little memory, as on a PC with 384 KB, the document lends 40 of its pages meanwhile (`store_lend()`), but keeps at least eight.
+The command, walker, list reader and suggestions share one DOS loaded group.
+
+The box appears before the suggestions are found, and a waiting key ends the search for them without being lost.
+There are no marks under words while writing: typing never has to read the list.
 
 ## Printing
 
@@ -428,4 +443,4 @@ Memory left free: 52 KB with `REPORT.DOC` open, 44 KB with `SHOPBOOK.DOC`.
 3. The printers' own codes, beginning with the Tandy DMP-133.
 4. Try it on a real PC.
 
-Larger new features, such as spelling or several open documents, are for Electric Platen, not for this version.
+Larger new features, such as several open documents, are for Electric Platen, not for this version.

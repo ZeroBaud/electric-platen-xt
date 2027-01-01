@@ -21,6 +21,7 @@ Do you have old Word for DOS files? It opens, edits and saves Word 5.5 for DOS `
 - **Style sheets:** use Word's own `.STY` files, or make your own.
 - **Inserts** footnotes, annotations, bookmarks, page numbers, pictures and whole files, and marks words for an index and headings for a table of contents.
 - **Finds and replaces** text, and undoes as many steps as you like.
+- **Checks the spelling** in American English, suggests corrections and remembers your own words.
 - **Handles long documents:** a book of 165 pages opens in little memory, as the document stays on the disk.
 - **Shows the printed pages** as text in Print Preview, with columns, headers and frames in place, and **saves them as a PDF file.**
 - **Prints plain text,** which almost any older printer takes: to a parallel or serial port on DOS, or to a file.
@@ -31,7 +32,8 @@ Still to come: printing with the printer's own fonts. Commands that aren't ready
 
 - **PC:** any from the 8088 on, with a CGA, EGA, VGA, MDA or Hercules card. With a 386 and VGA, take [Electric Platen](https://github.com/ZeroBaud/electric-platen) itself.
 - **Memory:** 640 KB. In an emulator it still works with 392 KB, but an ordinary MS-DOS takes more for itself than the emulator does.
-- **Disk:** a hard disk, or a floppy of 720 KB or more. `EP.EXE` doesn't fit on one of 360 KB.
+- **Disk:** a hard disk, or a floppy of 1.2 MB or more. On one of 720 KB there is room for `EP.EXE` without the folder `WORDS`;
+  Spelling is grey then.
 - A mouse is optional.
 
 ### How fast is it?
@@ -46,6 +48,10 @@ ran there with the same document and its usual settings. The 286 is the DOSBox-X
 | Page Up | 1.2 | 2.1 | 0.3 |
 | Open a menu | 0.5 | not compared | 0.2 |
 | Save | 10 | 16 | 1.7 |
+| Check the spelling of the whole document | 124 | 350 | not measured |
+
+The spelling check ran without stopping: the words each program didn't know were first put in its own list of added words. Word used the British dictionary of
+Microsoft's free download. Looking for suggestions takes extra time, about 4 seconds for a word on the 8088, but you needn't wait for them.
 
 ### Graphics cards
 
