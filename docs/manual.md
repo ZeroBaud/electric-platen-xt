@@ -4,7 +4,7 @@
 
 Electric-Platen-XT is Electric Platen for the oldest PCs, those with an 8088 or 8086. It is called Electric Platen below.
 It edits one document at a time. It reads and writes Word for DOS documents and plain text.
-This manual describes version 0.1.1.
+This manual describes version 0.2.0.
 
 On DOS, use EP.EXE on any PC from the 8088 on. 640 KB of memory is recommended. A mouse driver is optional.
 It works with VGA, EGA, CGA, MDA and Hercules cards. On MDA and Hercules, which have no colors, shortcut

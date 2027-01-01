@@ -2,6 +2,13 @@
 
 Newest first. Electric-Platen-XT has its own version numbers, from 0.1.0 on.
 
+## 0.2.0 (2027-01-01)
+
+- Utilities > Spelling (F7) checks the document or the selected text in American English, suggests corrections, and keeps your own words
+  in `EP-WORDS.TXT`. It came from Electric Platen 0.9.0, with a much faster search for the 8088.
+- It needs the new folder `WORDS`, about 310 KB, beside the program. Without it Spelling is grey and everything else works.
+- Help > About shows a build number.
+
 ## 0.1.1 (2026-12-30)
 
 The first version of its own; there was no 0.1.0 to download. Split off from Electric Platen after 0.6.4, for PCs with an 8088 or 8086.

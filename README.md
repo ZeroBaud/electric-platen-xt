@@ -32,7 +32,8 @@ Still to come: printing with the printer's own fonts. Commands that aren't ready
 
 - **PC:** any from the 8088 on, with a CGA, EGA, VGA, MDA or Hercules card. With a 386 and VGA, take [Electric Platen](https://github.com/ZeroBaud/electric-platen) itself.
 - **Memory:** 640 KB. In an emulator it still works with 392 KB, but an ordinary MS-DOS takes more for itself than the emulator does.
-- **Disk:** a hard disk, or a floppy of 720 KB or more. `EP.EXE` doesn't fit on one of 360 KB.
+- **Disk:** a hard disk, or a floppy of 1.2 MB or more. On one of 720 KB there is room for `EP.EXE` without the folder `WORDS`;
+  Spelling is grey then.
 - A mouse is optional.
 
 ### How fast is it?
