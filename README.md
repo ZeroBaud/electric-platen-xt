@@ -47,10 +47,10 @@ ran there with the same document and its usual settings. The 286 is the DOSBox-X
 | Page Up | 1.2 | 2.1 | 0.3 |
 | Open a menu | 0.5 | not compared | 0.2 |
 | Save | 10 | 16 | 1.7 |
-| Check the spelling of the whole document | 225 | 350 | not measured |
+| Check the spelling of the whole document | 124 | 350 | not measured |
 
 The spelling check ran without stopping: the words each program didn't know were first put in its own list of added words. Word used the British dictionary of
-Microsoft's free download. Looking for suggestions takes extra time, about 10 to 20 seconds for a word on the 8088, but you needn't wait for them.
+Microsoft's free download. Looking for suggestions takes extra time, about 4 seconds for a word on the 8088, but you needn't wait for them.
 
 ### Graphics cards
 

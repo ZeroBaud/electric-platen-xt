@@ -3,6 +3,9 @@
 #include "store.h"
 #include "memory.h"
 #include <string.h>
+#ifdef __WATCOMC__
+#include <i86.h>
+#endif
 
 struct Words {
     int file;
@@ -195,6 +198,53 @@ static int read_record(const Words *words, WordWalk *walk, const uint8_t *page) 
     return 1;
 }
 
+/* Passes the records behind `place` that share at least `depth` letters with the one before, and other forms of the same word. Returns the
+   place of the next one or of the block's end, or more than WORDS_BLOCK if the block is damaged. Most of the list goes through here. */
+#ifdef __WATCOMC__
+extern unsigned pass_quickly(const uint8_t __far *from, unsigned end, unsigned char depth);
+#pragma aux pass_quickly = \
+    "record: cmp si, bx" \
+    "jae done" \
+    "lods byte ptr es:[si]" \
+    "mov ah, al" \
+    "cmp al, 0FFh" \
+    "je back" \
+    "test al, al" \
+    "js capitals" \
+    "and al, 15" \
+    "cmp al, dl" \
+    "jb back" \
+    "letter: lods byte ptr es:[si]" \
+    "test al, al" \
+    "jns letter" \
+    "capitals: and ah, 30h" \
+    "cmp ah, 30h" \
+    "jne record" \
+    "add si, 3" \
+    "jmp record" \
+    "back: dec si" \
+    "done:" \
+    __parm [__es __si] [__bx] [__dl] __value [__si] __modify __exact [__ax __si];
+
+static unsigned pass_records(const uint8_t *page, unsigned place, unsigned depth) {
+    const unsigned start = FP_OFF(page);
+    return pass_quickly(page + place, start + WORDS_BLOCK, (unsigned char)depth) - start;
+}
+#else
+static unsigned pass_records(const uint8_t *page, unsigned place, unsigned depth) {
+    while (place < WORDS_BLOCK && page[place] != WORD_END) {
+        const unsigned flags = page[place];
+        if (!(flags & WORD_AGAIN)) {
+            if ((flags & 15) < depth) break;
+            do if (++place >= WORDS_BLOCK) return WORDS_BLOCK + 1; while (!(page[place] & 0x80));
+        }
+        ++place;
+        if ((flags & 0x30) == FORM_MIXED << 4) place += 3;
+    }
+    return place;
+}
+#endif
+
 /* Advances one record, fetching a page only while its store pointer is valid. */
 int words_next(Words *words, WordWalk *walk) {
     int first_result = (walk->place & FIRST_RESULT) != 0;
@@ -215,6 +265,32 @@ int words_next(Words *words, WordWalk *walk) {
         walk->place = 0;
     }
     return 0;
+}
+
+/* Gives the page of a walk's block. */
+int words_block(Words *words, WordWalk *walk, const uint8_t **page) {
+    size_t available;
+    if (!words || walk->place == BAD_PLACE) return WORD_UNREADABLE;
+    if (walk->block >= words->blocks) return 0;
+    walk->place &= (uint16_t)~FIRST_RESULT;
+    *page = store_view(words->file, words->first_block + (uint32_t)walk->block * WORDS_BLOCK, &available);
+    return *page && available >= WORDS_BLOCK ? 1 : WORD_UNREADABLE;
+}
+
+/* Tests the letters and works the capitals out. */
+int words_details(WordWalk *walk, unsigned flags, const uint8_t *capitals) {
+    uint32_t letter_bits = 0, bit = 1;
+    unsigned number;
+    const unsigned form = (flags >> 4) & 3;
+    for (number = 0; number < walk->length; ++number, bit <<= 1) {
+        if (!is_letter((unsigned char)walk->letters[number])) return WORD_UNREADABLE;
+        if (walk->letters[number] != '\'') letter_bits |= bit;
+    }
+    walk->capitals = form == FORM_SMALL ? 0 : form == FORM_CAPITAL ? 1 : form == FORM_MIXED ? get_number(capitals, 3) : letter_bits;
+    if (walk->capitals & ~letter_bits) return WORD_UNREADABLE;
+    walk->form = (uint8_t)form;
+    walk->is_common = (flags & WORD_COMMON) != 0;
+    return 1;
 }
 
 /* Seeks without losing the previous spelling needed to decode the first returned record. */
@@ -244,33 +320,6 @@ static unsigned pass_letters(const uint8_t *page, unsigned place) {
     return 0;
 }
 
-/* Only the counts and the last letters' marks are looked at, which is far quicker than words_next(). */
-void words_skip(Words *words, WordWalk *walk, unsigned depth) {
-    size_t available;
-    const uint8_t *page;
-    unsigned place = walk->place;
-    /* A count of 15 may stand for more. */
-    if (!words || !depth || depth > 14 || depth > walk->length || place >= WORDS_BLOCK || walk->block >= words->blocks) return;
-    page = store_view(words->file, words->first_block + (uint32_t)walk->block * WORDS_BLOCK, &available);
-    if (!page || available < WORDS_BLOCK) return; /* words_next() will say so. */
-    while (place < WORDS_BLOCK && page[place] != WORD_END) {
-        const unsigned flags = page[place];
-        unsigned next = place + 1;
-        if (!(flags & WORD_AGAIN)) {
-            if ((flags & 15) < depth) break;
-            next = pass_letters(page, next);
-            if (!next) break;
-        }
-        if ((flags & 0x30) == FORM_MIXED << 4) next += 3;
-        if (next > WORDS_BLOCK) break;
-        place = next;
-    }
-    if (place == walk->place) return;
-    walk->place = (uint16_t)place;
-    walk->length = (uint8_t)depth; /* All that is still known of the word before. */
-    walk->letters[depth] = 0;
-}
-
 /* Compares a record's form with the capitals that are wanted. `bits` has one for each letter that can be a capital. */
 static int form_fits(unsigned form, uint32_t mixed, uint32_t capitals, uint32_t bits) {
     const uint32_t stored = form == FORM_MIXED ? mixed : form == FORM_ALL_CAPITALS ? bits : form == FORM_CAPITAL;
@@ -298,8 +347,14 @@ static int find_spelling(Words *words, const char *word, size_t length) {
         const uint8_t *page = store_view(words->file, words->first_block + (uint32_t)block * WORDS_BLOCK, &available);
         unsigned place = 0, matched = 0;
         if (!page || available < WORDS_BLOCK || (*page & (WORD_AGAIN | 15))) return WORD_UNREADABLE;
-        while (place < WORDS_BLOCK && page[place] != WORD_END) {
-            const unsigned flags = page[place++], form = (flags >> 4) & 3;
+        for (;;) {
+            unsigned flags, form;
+            /* A word that shares more with the one before than that does with the wanted one comes before the wanted one too. */
+            if (place && !is_same && matched < 15) place = pass_records(page, place, matched + 1);
+            if (place > WORDS_BLOCK) return WORD_UNREADABLE;
+            if (place == WORDS_BLOCK || page[place] == WORD_END) break;
+            flags = page[place++];
+            form = (flags >> 4) & 3;
             if (!(flags & WORD_AGAIN)) {
                 unsigned same = flags & 15;
                 if (is_same) return found;
