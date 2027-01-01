@@ -186,6 +186,41 @@ Edit > Replace also asks for the new text; on DOS Ctrl+H opens it. The box stays
 
 The new text gets the look of the first letter it replaces. Leave Replace with empty to delete the matches.
 
+### Spelling
+
+1. Put the cursor in the first word to check, or select the text to check.
+2. Press F7, or choose Utilities > Spelling.
+3. For each word, choose a suggestion or type in Change to, then press Enter to change it. Choose Ignore to leave it alone.
+4. At the end, choose whether to go on from the beginning. Esc or Cancel stops at the word in sight.
+
+The list is **American English**. It is `WORDS\AMERICAN.LEX` beside the program; without it the command is grey.
+The check goes through the main text and then the notes. From inside a note it checks the rest of that note and those after it.
+A selection is checked by itself. When the check ends, the cursor goes back to its starting place, moved along with any edits.
+
+The Spelling box says "Not in the list", "Capitals" or "Twice in a row". Its suggestions appear after "Looking...";
+a key pressed while it looks stops that search and still does what the key asks. Up and Down choose in the list.
+Enter or a double-click in the list changes the word at once.
+
+| In the Spelling box | Does |
+|---|---|
+| Change to | The replacement; an empty field leaves the box open |
+| Change | Replaces this word, keeping its first letter's look |
+| Change All | Also replaces later occurrences during this check; each replacement has its own Undo step |
+| Ignore | Leaves this occurrence alone |
+| Ignore All | Leaves this word alone for the rest of this check |
+| Add | Keeps the word in your own list for future checks |
+| Cancel | Stops and leaves the word selected |
+
+For a word twice in a row, Delete removes the second word and the blanks before it. Change All and Add are grey then.
+Alt and a marked letter chooses a control; Tab moves between them. Ctrl+Z undoes a change after leaving the box.
+
+Your own words are in `EP-WORDS.TXT`, beside `EP.INI`, one UTF-8 word per line.
+Add appends to that file. Ignore All, Change All and the words remembered during a check are forgotten when it ends.
+There are no spelling marks under the text while you write.
+
+On an 8088 a check takes its time, mostly for the suggestions. They needn't be waited for: the box can be used while it says "Looking...".
+To check less, select a part of the text first.
+
 ### Word Count
 
 Utilities > Word Count shows pages, words, letters with and without spaces, and
@@ -577,8 +612,6 @@ Saving also uses `EPSAVnnn.TMP` beside the destination. Preserve your document a
 
 ## 13. Not built yet
 
-The permanently grey command is Utilities > Spelling.
-Its displayed shortcut does not enable it.
 File > Print prints plain text only, and reaches a printer only on DOS, through a parallel or serial port.
 On the screen pictures are boxes with their names; PDF files show them. Footnotes stand at the end of the text in Draft, so its page
 numbers can differ from those in Print Preview. There is one document window.
@@ -608,6 +641,7 @@ The marked menu and box letters are shown on screen; Alt+letter uses those short
 | Ctrl+D / Ctrl+K | Text | Toggle double underline / strikethrough |
 | Ctrl+F / F3 | Text | Search / find next |
 | Ctrl+G / F5 | Text | Go To |
+| F7 | Text | Spelling |
 | Ctrl+H on DOS | Text | Replace |
 | Ctrl+N / Ctrl+O | Text | New / open |
 | Ctrl+S / Ctrl+Q | Text | Save / exit |

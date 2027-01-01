@@ -11,7 +11,7 @@ MEMORY = '392'  # In KB: the 384 that the program must do with, and 8 for KEYS.C
 ROOT = Path(__file__).resolve().parent.parent
 CTRL, ALT = 0x1d, 0x38
 CODES = dict(zip('qwertyuiopasdfghjklzxcvbnm', [*range(0x10, 0x1a), *range(0x1e, 0x27), *range(0x2c, 0x33)]))
-CODES.update({' ': 0x39, '\r': 0x1c, '\x1b': 0x01, '\t': 0x0f, '\b': 0x0e, 'Shift': 0x2a})
+CODES.update({' ': 0x39, '\r': 0x1c, '\x1b': 0x01, '\t': 0x0f, '\b': 0x0e, 'Shift': 0x2a, 'F7': 0x41})
 CODES.update(zip('1234567890', range(2, 12)))
 SECOND = 100
 
@@ -48,6 +48,9 @@ for name in 'TERMPAPR INVOICE NEWSLET'.split():
 FILES.append(('port INVOICE', 'INVOICE.DOC', START + PRINT + [key('\x1b', wait=60 * SECOND, only='dos'), key('\r', only='linux')], 'INVOICE.PRN', True))
 for name in 'TERMPAPR STYLES'.split():
     FILES.append(('pdf ' + name, name + '.DOC', START + PDF, name + '.PDF', False))
+for name in 'LETTER HANDBOOK'.split():  # The suggestions stop when a key waits, so DOS gets time for them. Esc leaves the next word alone.
+    FILES.append(('spell ' + name, name + '.DOC', START + typed('teh ') + [key('a', CTRL, 400), key('F7', wait=40 * SECOND), key('\r', wait=40 * SECOND), key('\x1b', wait=200)] + SAVE,
+                  name + '.DOC', False))
 SCREENS = ['HANDBOOK.DOC', 'NEWSLET.DOC', 'LETTER.DOC']
 
 
@@ -69,6 +72,8 @@ def run_dos(folder, document, keys, has_printer=False):
     (drive / 'PRINTERS').mkdir()
     for path in (ROOT / 'build/bin/dos/printers').iterdir():
         shutil.copy(path, drive / 'PRINTERS' / path.name.upper())
+    (drive / 'WORDS').mkdir()
+    shutil.copy(ROOT / 'build/bin/dos/words/american.lex', drive / 'WORDS/AMERICAN.LEX')
     keys = [each for each in keys if each[3] != 'linux']
     (drive / 'KEYS.BIN').write_bytes(b''.join(struct.pack('<BBH', held, CODES[letter], wait) for letter, held, wait, _ in keys))
     port = f'file file:{folder}/LPT1.PRN timeout:2000' if has_printer else 'disabled'
@@ -136,7 +141,7 @@ def run_linux(folder, document, keys, file):
     for letter, held, _, only in keys:
         if only == 'dos':
             continue
-        code = bytes([ord(letter) & 31]) if held == CTRL else b'\x1b' + letter.encode() if held == ALT else letter.encode()
+        code = b'\x1b[18~' if letter == 'F7' else bytes([ord(letter) & 31]) if held == CTRL else b'\x1b' + letter.encode() if held == ALT else letter.encode()
         os.write(terminal, b'\x7f' if letter == '\b' else code)
         rest(.6 if letter == '\x1b' else .25)
     path, end, last = folder / 'work' / file, time.time() + 30, None

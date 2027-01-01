@@ -21,6 +21,7 @@ Do you have old Word for DOS files? It opens, edits and saves Word 5.5 for DOS `
 - **Style sheets:** use Word's own `.STY` files, or make your own.
 - **Inserts** footnotes, annotations, bookmarks, page numbers, pictures and whole files, and marks words for an index and headings for a table of contents.
 - **Finds and replaces** text, and undoes as many steps as you like.
+- **Checks the spelling** in American English, suggests corrections and remembers your own words.
 - **Handles long documents:** a book of 165 pages opens in little memory, as the document stays on the disk.
 - **Shows the printed pages** as text in Print Preview, with columns, headers and frames in place, and **saves them as a PDF file.**
 - **Prints plain text,** which almost any older printer takes: to a parallel or serial port on DOS, or to a file.
@@ -46,6 +47,10 @@ ran there with the same document and its usual settings. The 286 is the DOSBox-X
 | Page Up | 1.2 | 2.1 | 0.3 |
 | Open a menu | 0.5 | not compared | 0.2 |
 | Save | 10 | 16 | 1.7 |
+| Check the spelling of the whole document | 225 | 350 | not measured |
+
+The spelling check ran without stopping: the words each program didn't know were first put in its own list of added words. Word used the British dictionary of
+Microsoft's free download. Looking for suggestions takes extra time, about 10 to 20 seconds for a word on the 8088, but you needn't wait for them.
 
 ### Graphics cards
 
